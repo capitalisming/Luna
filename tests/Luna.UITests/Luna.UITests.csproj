@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Luna.App/Luna.App.csproj" />
+    <ProjectReference Include="../../src/Luna.Core/Luna.Core.csproj" />
+  </ItemGroup>
+</Project>

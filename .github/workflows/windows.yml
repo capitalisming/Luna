@@ -1,0 +1,20 @@
+name: Windows
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet build Luna.sln -c Release
+      - run: dotnet run --project tests/Luna.Tests -c Release --no-build
+      - run: dotnet run --project tests/Luna.UITests -c Release --no-build
+      - run: ./tools/Publish.ps1
+        shell: pwsh

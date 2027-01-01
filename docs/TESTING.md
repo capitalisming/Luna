@@ -1,0 +1,24 @@
+# Validation
+
+Build Luna.sln in Release first. Tests are executable projects with nonzero failure codes.
+
+| Scope | Command | Result on development host |
+| --- | --- | --- |
+| Core and integration | dotnet run --project tests/Luna.Tests -c Release --no-build | 37 checks passed |
+| Offscreen WPF controls, interactive desktop | dotnet run --project tests/Luna.UITests -c Release --no-build | 19 checks passed |
+| Simulator shell | Luna.exe --smoke --simulator | Connected, level readback, local profile, detach, reconnect, theme and language switch |
+| Absence | Luna.exe --smoke --simulator --absent | Disconnected, no battery |
+| Passive inventory shell | Luna.exe --smoke | Four collections, unknown radio link, round trip through simulation, device change rescan |
+| Opt-in PnP test | dotnet run --project tests/Luna.HardwareTests -c Release --no-build -- --inventory | One matching interface and four collections. Exit 77 means skipped |
+
+Run the last two only in a coordinated hardware test window. Normal CI sends no reports and runs the two software harnesses only. No real command tests are enabled. See HARDWARE_SAFETY.md.
+
+Use the absolute path to Luna.exe from a fresh writable working directory for each diagnostic run. Wait for the process to exit. The probe writes to LunaProbe in that directory, including report.txt and two PNG renders in smoke mode. Exit 3 means another probe is already active. All three shell smoke runs checked a secondary process restoring the first, ten actual WPF close-to-tray and restore cycles, and synthetic suspend and resume messages sent only to Luna's own window. These are not physical sleep, USB unplug or real Explorer restart tests.
+
+Before a release verify on an interactive desktop with ordinary user privileges
+
+1. Start with the USB receiver removed. Attach and detach it. Check for exactly one entry, no phantom battery and no replay.
+2. Sleep, resume and reconnect while the window is hidden. Repeat after a real Explorer restart. Confirm one working icon and test each menu item.
+3. Check multiple monitors, 100–200% scaling, removal of a monitor, system theme transitions, high contrast, Narrator and keyboard activation.
+4. Check log export, storage failure, close preference, sign-out and restart. Run the long idle and resource checks in PERFORMANCE.md.
+5. Review the protocol allowlist before any new hardware test. No writes are currently authorized.

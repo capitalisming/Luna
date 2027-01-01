@@ -1,0 +1,57 @@
+using Luna.Core;
+
+namespace Luna.Devices.Moondrop;
+
+/// <summary>Passive Windows PnP inventory. A USB receiver does not prove a radio link.</summary>
+public sealed class MoondropBackend : IDeviceBackend
+{
+    private const string ModelId = "moondrop.gm01-pro";
+
+    public Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token) =>
+        Task.Run<IReadOnlyList<DeviceIdentity>>(() =>
+        {
+            if (!OperatingSystem.IsWindows()) throw new DeviceException(Fault.Unsupported);
+            return HidInventory.Scan(token)
+                .Select(item => new DeviceIdentity(0x35D8, 0x0133, "MOONDROP", "GM01 Pro",
+                    ModelId, $"usb-{item.Key:X}", Transport.UsbHid, item.Value))
+                .ToArray();
+        }, token);
+
+    public Task<IDeviceSession> OpenAsync(DeviceIdentity device, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (device is not { VendorId: 0x35D8, ProductId: 0x0133, ModelId: ModelId,
+                            Transport: Transport.UsbHid, CollectionCount: > 0 })
+            throw new DeviceException(Fault.Invalid);
+
+        // A logical session only. The first read checks for removal since discovery.
+        return Task.FromResult<IDeviceSession>(new InventorySession(this, device));
+    }
+
+    private sealed class InventorySession(MoondropBackend owner, DeviceIdentity identity) : IDeviceSession
+    {
+        private volatile bool closed;
+
+        public async Task<Reading> ReadAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (closed) throw new DeviceException(Fault.Removed);
+            var devices = await owner.DiscoverAsync(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (closed || !devices.Contains(identity)) throw new DeviceException(Fault.Removed);
+            return new Reading(null, new DeviceCapabilities());
+        }
+
+        public Task<Reading> ApplyAsync(SetDemoLevel command, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            throw new DeviceException(closed ? Fault.Removed : Fault.Unsupported);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            closed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+}

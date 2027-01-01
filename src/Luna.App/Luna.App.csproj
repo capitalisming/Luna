@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Luna</AssemblyName>
+    <RootNamespace>Luna.App</RootNamespace>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <ApplicationIcon>Luna.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Luna.Core/Luna.Core.csproj" />
+    <ProjectReference Include="../Luna.Simulator/Luna.Simulator.csproj" />
+    <ProjectReference Include="../Luna.Devices.Moondrop/Luna.Devices.Moondrop.csproj" />
+  </ItemGroup>
+</Project>
+

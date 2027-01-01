@@ -1,0 +1,269 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Luna.App.Presentation;
+using Luna.Core;
+using Luna.Devices.Moondrop;
+using Luna.Simulator;
+using Forms = System.Windows.Forms;
+
+namespace Luna.App;
+
+internal static class Program
+{
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        var watch = Stopwatch.StartNew();
+        bool simulator = args.Contains("--simulator");
+        bool probe = args.Contains("--measure") || args.Contains("--smoke");
+        var key = @"Local\Luna.MoonAudio.41f6b4" + (probe ? ".Probe" : "");
+        using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, key + ".Show");
+        using var singleton = new Mutex(true, key, out bool first);
+        if (!first)
+        {
+            wake.Set();
+            return probe ? 3 : 0;
+        }
+        var root = probe ? Path.Combine(Environment.CurrentDirectory, "LunaProbe") :
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Luna", "Desktop");
+        var log = new LocalLog(root);
+        log.Record(simulator ? "StartSimulator" : "Start");
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var window = new Window
+        {
+            Title = "Luna  ·  月音", Width = 900, Height = 700, MinWidth = 640, MinHeight = 470,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen, ShowActivated = !probe
+        };
+        var store = new LocalStore(root);
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            log.Record("Unhandled " + e.Exception.GetType().Name);
+            if (probe) File.WriteAllText(Path.Combine(root, "failure.txt"), e.Exception.ToString());
+        };
+        app.Startup += async (_, _) =>
+        {
+            try
+            {
+                var result = await Task.Run(() => store.LoadAsync(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru" ? "ru" : "en"));
+                if (probe) result = new(new(new("ru", Theme.Dark), []), false, false);
+                IDeviceBackend backend = simulator ? new SimulatedDevice
+                    { Scenario = args.Contains("--absent") ? Scenario.Absent : Scenario.Normal } : new MoondropBackend();
+                var host = new DesktopHost(window, store, result, log, backend);
+                var shell = new Shell(window, host);
+                shell.Start(wake);
+                var discovery = Stopwatch.StartNew();
+                async Task ScanAsync()
+                {
+                    await host.RefreshAsync().ConfigureAwait(false);
+                    discovery.Stop();
+                }
+                var scan = ScanAsync();
+                window.Content = new Dashboard(host);
+                window.Show();
+                host.Notify();
+                double shown = watch.Elapsed.TotalMilliseconds;
+                await scan;
+                if (probe)
+                {
+                    await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    await Measurements.RunAsync(shell, host, window, root, shown, watch.Elapsed.TotalMilliseconds,
+                        discovery.Elapsed.TotalMilliseconds, args.Contains("--measure"));
+                    await shell.ExitAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                log.Record("StartupFailed " + ex.GetType().Name);
+                if (probe)
+                {
+                    Directory.CreateDirectory(root);
+                    File.WriteAllText(Path.Combine(root, "failure.txt"), ex.ToString());
+                }
+                else MessageBox.Show(Words.Get("Failure", CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru"), "Luna");
+                await log.DisposeAsync();
+                app.Shutdown(1);
+            }
+        };
+        return app.Run();
+    }
+}
+
+internal sealed class Shell(Window window, DesktopHost host)
+{
+    private readonly Forms.NotifyIcon tray = new();
+    private Forms.ContextMenuStrip? menu;
+    private readonly DispatcherTimer changes = new() { Interval = TimeSpan.FromMilliseconds(280) };
+    private RegisteredWaitHandle? activation;
+    private readonly int taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
+    private bool exiting;
+    private Placement? normal;
+    private System.Drawing.Icon? icon;
+
+    public void Start(EventWaitHandle wake)
+    {
+        icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application;
+        tray.Icon = icon;
+        // Build the secondary menu on first use, after the main window is responsive.
+        tray.MouseDown += (_, e) =>
+        {
+            if (e.Button != Forms.MouseButtons.Right || menu != null) return;
+            menu = new Forms.ContextMenuStrip();
+            menu.Items.Add("", null, (_, _) => Show());
+            menu.Items.Add("", null, async (_, _) => await host.RefreshAsync());
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add("", null, async (_, _) => await ExitAsync());
+            tray.ContextMenuStrip = menu;
+            UpdateTray();
+        };
+        tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Show(); };
+        host.StatusChanged += UpdateTray;
+        UpdateTray();
+        tray.Visible = true;
+        window.SourceInitialized += (_, _) =>
+        {
+            var source = (HwndSource)PresentationSource.FromVisual(window)!;
+            source.AddHook(Hook);
+            Restore(source.Handle);
+        };
+        window.ContentRendered += (_, _) => Remember();
+        window.LocationChanged += (_, _) => Remember();
+        window.SizeChanged += (_, _) => Remember();
+        window.StateChanged += (_, _) => host.Notify();
+        window.Closing += (_, e) =>
+        {
+            if (exiting) return;
+            e.Cancel = true;
+            Remember();
+            window.Hide();
+            if (!host.Settings.CloseToTray) window.Dispatcher.InvokeAsync(async () => await ExitAsync());
+        };
+        Application.Current.SessionEnding += (_, _) =>
+        {
+            exiting = true;
+            tray.Visible = false;
+            _ = host.StopAsync(normal);
+        };
+        changes.Tick += async (_, _) =>
+        {
+            changes.Stop();
+            await host.RefreshAsync();
+        };
+        activation = ThreadPool.RegisterWaitForSingleObject(wake,
+            (_, _) => window.Dispatcher.InvokeAsync(Show), null, Timeout.Infinite, false);
+    }
+
+    private void UpdateTray()
+    {
+        bool ru = host.Settings.Language == "ru";
+        string T(string key) => Words.Get(key, ru);
+        var state = host.State;
+        var status = state.Error == Fault.LinkUnknown ? "LinkUnknown" : state.Status.ToString();
+        var label = "Luna · " + (host.IsSimulator ? T("Simulation") + " · " : "") + T(status);
+        if (tray.Text != label) tray.Text = label;
+        if (menu == null) return;
+        menu.Items[0].Text = T("TrayOpen");
+        menu.Items[1].Text = T("Refresh");
+        menu.Items[3].Text = T("TrayExit");
+    }
+
+    public void Show()
+    {
+        if (exiting) return;
+        window.Show();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        if (window.ShowActivated) window.Activate();
+        host.Notify();
+    }
+
+    public async Task ExitAsync()
+    {
+        if (exiting) return;
+        exiting = true;
+        activation?.Unregister(null);
+        changes.Stop();
+        window.Hide();
+        host.StatusChanged -= UpdateTray;
+        tray.Visible = false;
+        tray.Dispose();
+        menu?.Dispose();
+        icon?.Dispose();
+        await host.StopAsync(normal);
+        Application.Current.Shutdown();
+    }
+
+    private nint Hook(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        if (exiting) return 0;
+        if (message == taskbarCreated && taskbarCreated != 0)
+        {
+            // Explorer can restart while the WPF window is hidden.
+            tray.Visible = false;
+            tray.Visible = true;
+            return 0;
+        }
+        switch (message)
+        {
+            case 0x219 when !host.IsSimulator && wParam is 7 or 0x8000 or 0x8004: // WM_DEVICECHANGE
+                changes.Stop();
+                changes.Start();
+                break;
+            case 0x218 when wParam is 4 or 18 or 7: // WM_POWERBROADCAST
+                changes.Stop();
+                if (wParam != 7 || host.State.Status == Connection.Suspended)
+                    _ = host.PowerAsync(wParam == 4);
+                break;
+            case 0x1A: // WM_SETTINGCHANGE
+            case 0x31A: // WM_THEMECHANGED
+                window.Dispatcher.InvokeAsync(host.UpdateAppearance);
+                break;
+            case 0x7E: // WM_DISPLAYCHANGE
+                if (normal != null && !Forms.Screen.AllScreens.Any(s =>
+                    s.WorkingArea.Contains(normal.X + 20, normal.Y + 10))) Move(hwnd, normal);
+                break;
+        }
+        return 0;
+    }
+
+    private void Remember()
+    {
+        if (window.WindowState != WindowState.Normal || !window.IsVisible) return;
+        if (GetWindowRect(new WindowInteropHelper(window).Handle, out var rect))
+            normal = new(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
+    }
+
+    private void Restore(nint handle)
+    {
+        if (host.Placement is { Width: > 200 and < 20000, Height: > 200 and < 20000,
+            X: > -100000 and < 100000, Y: > -100000 and < 100000 } saved)
+        {
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            Move(handle, saved);
+        }
+    }
+
+    private static void Move(nint handle, Placement saved)
+    {
+        var area = Forms.Screen.FromPoint(new(saved.X, saved.Y)).WorkingArea;
+        int width = Math.Min(saved.Width, area.Width), height = Math.Min(saved.Height, area.Height);
+        SetWindowPos(handle, 0, Math.Clamp(saved.X, area.Left, area.Right - width),
+            Math.Clamp(saved.Y, area.Top, area.Bottom - height), width, height, 0x14);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int RegisterWindowMessageW(string message);
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct Rect { public int Left, Top, Right, Bottom; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetWindowRect(nint hwnd, out Rect rect);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, int flags);
+}
+

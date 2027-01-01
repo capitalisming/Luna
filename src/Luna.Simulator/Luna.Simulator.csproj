@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Luna.Core/Luna.Core.csproj" />
+  </ItemGroup>
+</Project>
