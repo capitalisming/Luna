@@ -12,9 +12,10 @@ Same machine as below, simulator, warm cache, three alternating runs each on 202
 | Visible and tray CPU, % | 0.00 | 0.00 |
 | Handles | 969 | 969 |
 
-One 0.3.0 run showed 0.035 % CPU in the tray. The portable build is precompiled and starts about 8 % faster than this table.
-Opening and hiding the window 500 times left 997 handles and a 3.9 MiB managed heap. Private bytes rose to
-138 MiB at first and settled at 115 MiB. Not measured yet: 0.3.0 with a headset, a cold start after a reboot and an eight-hour run.
+One 0.3.0 run showed 0.035 % CPU in the tray. The runs are in `benchmarks/results.csv`.
+The portable build is precompiled, which this table does not include. See [packaging](PACKAGING.md) for that comparison.
+A temporary build that opened and hid the window 500 times ended with 997 handles and a 3.9 MiB managed heap. Private bytes rose to
+138 MiB at first and settled at 115 MiB. `Measure.ps1` repeats this with 100 openings. Not measured yet: 0.3.0 with a headset, a cold start after a reboot and an eight-hour run.
 
 ## Before 0.2.0
 

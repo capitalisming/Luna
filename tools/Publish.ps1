@@ -1,6 +1,6 @@
 #requires -Version 5.1
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     # Only committed files may reach the archive.
@@ -35,12 +35,22 @@ try {
     $sdk = Split-Path (Get-Command dotnet).Source
     Copy-Item "$sdk/LICENSE.txt" "$dest/Microsoft.NET-Library-LICENSE.txt"
     Copy-Item "$sdk/sdk/$(dotnet --version)/Sdks/Microsoft.NET.Sdk.WindowsDesktop/THIRD-PARTY-NOTICES.TXT" "$dest/Microsoft.WindowsDesktop.App-THIRD-PARTY-NOTICES.txt"
-    foreach ($doc in git ls-files docs LICENSE README.md README.ru.md CHANGELOG.md THIRD-PARTY-NOTICES.md) {
-        $target = Join-Path $dest $doc
-        New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
-        Copy-Item $doc $target
+    # The package has no docs folder, so links in its texts lead to the same version on GitHub.
+    $site = 'https://github.com/capitalisming/Luna'
+    foreach ($doc in git ls-files LICENSE README.md README.ru.md CHANGELOG.md THIRD-PARTY-NOTICES.md) {
+        $text = [IO.File]::ReadAllText("$PWD/$doc")
+        $text = $text -replace '\]\((?!https?:|#)', "]($site/blob/v$version/" -replace 'src="(?!https?:)', "src=`"$site/raw/v$version/"
+        [IO.File]::WriteAllText("$dest/$doc", $text)
     }
-    [IO.Compression.ZipFile]::CreateFromDirectory($root, $zip)
+    # CreateFromDirectory writes backslashes into the archive on Windows PowerShell 5.1.
+    $archive = [IO.Compression.ZipFile]::Open($zip, 'Create')
+    try {
+        foreach ($file in Get-ChildItem $root -Recurse -File) {
+            $name = $file.FullName.Substring($root.Length + 1).Replace('\', '/')
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $name) | Out-Null
+        }
+    }
+    finally { $archive.Dispose() }
     $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
     [IO.File]::WriteAllText("$zip.sha256", "$hash  $(Split-Path $zip -Leaf)`n")
     Write-Output "$hash  $zip"

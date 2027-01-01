@@ -71,7 +71,7 @@ Luna talks to real hardware, so it is careful by design:
 - It never updates firmware, resets the headset or changes the Windows volume.
 - It makes no network connections. Logs stay on your PC and contain no serial numbers.
 
-2805 simulated failures, from lost frames to a receiver pulled in the middle of a write, run with every build.
+2805 simulated failures, from lost frames to a receiver pulled in the middle of a write, run on every push.
 What was and was not tried on a real headset is listed in [hardware safety](docs/HARDWARE_SAFETY.md).
 
 ## Known limits

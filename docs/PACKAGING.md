@@ -1,6 +1,6 @@
 # Local distribution
 
-For Windows x64, run `./tools/Publish.ps1` in PowerShell from a checkout without local changes. It fails if a Luna file contains a local path, and writes the SHA-256 next to the ZIP. This builds a fresh portable folder with precompiled code, adds the licences and notices of .NET, WPF and Windows Forms and emits a ZIP under artifacts. Use a clean artifacts destination for each release. The .NET and Windows Desktop win-x64 runtime packs must be installed or restorable. No SDK, browser, runtime installer or Internet is required on the destination. Extract everything and open Luna.exe. The app is unsigned. It installs no driver or service. The only registration is the optional start with Windows, see WINDOWS_INTEGRATION.
+For Windows x64, run `./tools/Publish.ps1` in PowerShell from a checkout without local changes. It fails if a Luna file contains a local path, and writes the SHA-256 next to the ZIP. This builds a fresh portable folder with precompiled code, adds the licences and notices of .NET, WPF and Windows Forms and emits a ZIP under artifacts. The README and other texts in the ZIP link to the tag `v<version>` on GitHub, so create that tag for a release. Use a clean artifacts destination for each release. The .NET and Windows Desktop win-x64 runtime packs must be installed or restorable. No SDK, browser, runtime installer or Internet is required on the destination. Extract everything and open Luna.exe. The app is unsigned. It installs no driver or service. The only registration is the optional start with Windows, see WINDOWS_INTEGRATION.
 
 | Choice | Install, dependency and update tradeoffs |
 | --- | --- |
@@ -10,7 +10,7 @@ For Windows x64, run `./tools/Publish.ps1` in PowerShell from a checkout without
 | MSI | Installer authoring and rollback maintenance. Useful for managed deployment. Consider signing. No current need for system-wide changes. |
 | Unpackaged WinUI | Would introduce Windows App SDK deployment or additional bundled runtime. See TECH_STACK. |
 
-ReadyToRun is on: in five paired simulator starts the median time to ready fell from 560 to 512 ms for 1 MiB more on disk. Native AOT, single-file extraction and trimming are disabled pending compatibility and cost tests. No updater. GitHub Releases would host signed assets, notices, checksums and limitations after owner approval.
+ReadyToRun is on: in five paired simulator starts the median time to ready fell from 560 to 512 ms for 1 MiB more on disk. That was one manual comparison on the development PC. Native AOT, single-file extraction and trimming are disabled pending compatibility and cost tests. No updater. GitHub Releases would host signed assets, notices, checksums and limitations after owner approval.
 
 ## License decision for the owner
 
