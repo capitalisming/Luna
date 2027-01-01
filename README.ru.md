@@ -7,13 +7,13 @@
 
 # Ваш звук. По-вашему.
 
-Программа для MOONDROP GM01 Pro на рабочем столе Windows.
+Десятиполосный параметрический эквалайзер для MOONDROP GM01 Pro (GM-01 Pro). Работает без интернета.
 
 [<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/download-ru-dark.png"><img src="docs/images/download-ru-light.png" width="300" alt="Скачать для Windows"></picture>](https://github.com/capitalisming/Luna/releases/latest/download/LunaSetup.exe)
 
 Бесплатно · Windows 11 · без прав администратора
 
-[English](README.md)
+[Luna](https://lunaeq.app/ru/) · [Подключение и настройка EQ](https://lunaeq.app/ru/guide/) · [English](README.md)
 
 <br>
 

@@ -7,13 +7,13 @@
 
 # Your sound. Your way.
 
-A native companion for MOONDROP GM01 Pro.
+An offline, ten-band parametric equalizer for the MOONDROP GM01 Pro (GM-01 Pro) headset.
 
 [<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/download-dark.png"><img src="docs/images/download-light.png" width="300" alt="Download for Windows"></picture>](https://github.com/capitalisming/Luna/releases/latest/download/LunaSetup.exe)
 
 Free · Windows 11 · no administrator rights
 
-[Русский](README.ru.md)
+[Luna](https://lunaeq.app/) · [Setup and EQ guide](https://lunaeq.app/guide/) · [Русский](README.ru.md)
 
 <br>
 
