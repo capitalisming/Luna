@@ -23,8 +23,8 @@ Windows 11 operator evidence, 35D8:0133, MI_03, revision 0100, firmware 1.5.3. T
 | Preamp | 0 to -2 to 0 dB verified | No automatic compensation |
 | Microphone ENC | Off to on to off verified | Independent of Windows mute |
 | LED | On to off to on verified | Separate deliberate action |
-| Voice prompts | Enabled, level 100, voice 0 | Preserve level and voice when toggling |
-| Gain | High | Low is read-only |
+| Voice prompts | Enabled to disabled and back verified | Level 100 and voice 0 unchanged |
+| Gain | High to Mid and back verified | Low is read-only |
 | Headphone noise mode | Repeated timeouts | Unknown, never infer off or expose a write |
 | Presets | Local JSON version 1 round-trip tested offline | No confirmed onboard enumeration. No official catalog, cloud service or persistent save |
 

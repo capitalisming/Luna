@@ -95,6 +95,10 @@ Only after the operator approved the test and confirmed CHECK, the profile trial
 
 Only an explicit operator window permits live tests. --controls is read-only and may time out on Noise. --profile-tests is offline. --profile-trial and --output-trial are interactive diagnostics requiring separate approval, stopped playback and calls, simulator or closed UI, closed Hub and a stable USB connection. Remove headphones for output tests. No persistence commands. Never include live tests in automation. On any unconfirmed rollback, stop and check manually. Do not reconnect and replay automatically.
 
+### Output trial on firmware 1.5.3
+
+The separately authorized OUTPUT cycle passed. Disabling prompts returned the expected value. Restoration and an independent read confirmed enabled, level 100, voice 0. The gain selector returned Mid after changing from High. Restoration and an independent read confirmed High. The run did not issue a persistent save. Do not repeat under this approval. Noise mode queries timed out in repeated independent reads, so the control remains unavailable for writes.
+
 ### Verification and limitations
 
 Offline tests exercise malformed headers, ID, lengths, invalid percentages, index mismatch, link loss, cancellation, quantization, unchanged and stale profiles, wrong firmware, a failed verification followed by rollback and readback after explicit changes. Neither simulated tests nor a successful build establish physical compatibility. No overnight test, multiple-dongle test, sleep/resume, acoustic measurement, disabled-link control or flash endurance test was conducted.
