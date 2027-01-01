@@ -1,0 +1,78 @@
+name: Device or firmware request
+description: Ask for support of another headset, revision or firmware version
+title: "[Device] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Luna can change settings only on a GM01 Pro with firmware 1.5.3. Any other device or firmware needs verified commands first, so a request does not guarantee support.
+
+        **Please do not send unknown commands to your headset to collect data for this form.** See the [hardware rules](https://github.com/capitalisming/Luna/blob/main/docs/HARDWARE_SAFETY.md).
+
+        Issues are public. Remove serial numbers, device paths, instance IDs and raw packets from text and screenshots.
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: The full product name, with the revision if you know it.
+      placeholder: MOONDROP GM01 Pro
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      description: Say where you read it, for example in Luna or MOONDROP Hub. Write "unknown" if you cannot see it.
+      placeholder: 1.5.3, shown in Luna
+    validations:
+      required: true
+  - type: input
+    id: usb-id
+    attributes:
+      label: VID:PID
+      description: >-
+        In Device Manager, open the device's Properties, then Details, then Hardware Ids.
+        Copy only the four characters after VID_ and the four after PID_.
+        Do not copy the "Device instance path", which can contain a serial number.
+        Write "none" if there is no USB connection.
+      placeholder: 35D8:0133
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection type
+      description: Choose every connection you tried.
+      multiple: true
+      options:
+        - 2.4 GHz receiver
+        - USB cable
+        - Bluetooth
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What did you try, and what happened?
+      description: Include the Luna version and what it showed for the device, or say that you have not tried Luna.
+    validations:
+      required: true
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What should Luna support?
+      description: For example battery level, equalizer or microphone noise reduction.
+  - type: textarea
+    id: sources
+    attributes:
+      label: Public sources
+      description: Links to official documentation or to other projects that support this device.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed serial numbers, device paths, instance IDs and raw packets.
+          required: true
