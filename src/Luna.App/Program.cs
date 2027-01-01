@@ -52,10 +52,10 @@ internal static class Program
         {
             try
             {
-                var result = await Task.Run(() => store.LoadAsync(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru" ? "ru" : "en"));
+                var result = await Task.Run(() => store.LoadAsync(Preferences.LanguageOf(CultureInfo.CurrentUICulture)));
                 if (probe) result = new(new(new("ru", Theme.Dark), []), false, false);
                 IDeviceBackend backend = simulator ? new SimulatedDevice
-                    { Scenario = args.Contains("--absent") ? Scenario.Absent : Scenario.Normal } : new MoondropBackend();
+                    { Scenario = args.Contains("--absent") ? Scenario.Absent : Scenario.Normal } : new LiveBackend();
                 var host = new DesktopHost(window, store, result, log, backend);
                 var shell = new Shell(window, host);
                 shell.Start(wake);
@@ -89,7 +89,7 @@ internal static class Program
                     Directory.CreateDirectory(root);
                     File.WriteAllText(Path.Combine(root, "failure.txt"), ex.ToString());
                 }
-                else MessageBox.Show(Words.Get("Failure", CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru"), "Luna");
+                else MessageBox.Show(Words.Get("Failure", Preferences.LanguageOf(CultureInfo.CurrentUICulture)), "Luna");
                 await log.DisposeAsync();
                 app.Shutdown(1);
             }
@@ -156,7 +156,7 @@ internal sealed class Shell(Window window, DesktopHost host)
         changes.Tick += async (_, _) =>
         {
             changes.Stop();
-            await host.RefreshAsync();
+            await host.DevicesChangedAsync();
         };
         activation = ThreadPool.RegisterWaitForSingleObject(wake,
             (_, _) => window.Dispatcher.InvokeAsync(Show), null, Timeout.Infinite, false);
@@ -164,11 +164,12 @@ internal sealed class Shell(Window window, DesktopHost host)
 
     private void UpdateTray()
     {
-        bool ru = host.Settings.Language == "ru";
-        string T(string key) => Words.Get(key, ru);
+        string T(string key) => Words.Get(key, host.Settings.Language);
         var state = host.State;
-        var status = state.Error == Fault.LinkUnknown ? "LinkUnknown" : state.Status.ToString();
+        var status = state.Error != Fault.None ? state.Error.ToString() : state.Status.ToString();
         var label = "Luna · " + (host.IsSimulator ? T("Simulation") + " · " : "") + T(status);
+        if (!state.Stale && state.Confirmed?.BatteryPercent is int percent) label += $" · {percent}%";
+        if (label.Length > 120) label = label[..119] + "…";
         if (tray.Text != label) tray.Text = label;
         if (menu == null) return;
         menu.Items[0].Text = T("TrayOpen");

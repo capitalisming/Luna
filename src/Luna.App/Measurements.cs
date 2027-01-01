@@ -64,7 +64,7 @@ internal static class Measurements
             await host.SwitchModeAsync();
             if (!host.IsSimulator || host.State.Confirmed?.BatteryPercent != 76) throw new InvalidOperationException("Enter simulation");
             await host.SwitchModeAsync();
-            if (host.IsSimulator || host.State.Confirmed != null) throw new InvalidOperationException("Leave simulation");
+            if (host.IsSimulator || host.State.Confirmed?.DemoLevel != null) throw new InvalidOperationException("Leave simulation");
         }
         void Render(string name)
         {
@@ -92,14 +92,14 @@ internal static class Measurements
         {
             var previous = host.State;
             SendMessageW(hwnd, 0x219, 7, 0);
-            await WaitForAsync(() => !ReferenceEquals(previous, host.State) &&
+            await WaitForAsync(() => !ReferenceEquals(previous, host.State) && host.State.Status != Connection.Suspended &&
                 host.State.Status is not (Connection.Discovering or Connection.Reconnecting or Connection.Connecting));
             Write($"deviceChange={host.State.Status}");
         }
         SendMessageW(hwnd, 0x218, 4, 0);
         await WaitForAsync(() => host.State.Status == Connection.Suspended);
         SendMessageW(hwnd, 0x218, 18, 0);
-        await WaitForAsync(() => host.State.Status is Connection.Disconnected or Connection.Connected or Connection.Unavailable);
+        await WaitForAsync(() => host.State.Status is Connection.Disconnected or Connection.Connected or Connection.Unavailable or Connection.Faulted);
         window.Hide();
         using (var secondary = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--smoke --simulator")
             { UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden })!)

@@ -5,12 +5,14 @@ using System.Windows.Media;
 
 namespace Luna.App.Presentation;
 
-// Simulator-only display coordinates. No gain interpolation or DSP in Presentation.
-internal readonly record struct Marker(double Hz, double Db = 0, double Q = 1, bool Enabled = true);
+// Chart coordinates. The host maps validated snapshots to the response calculator.
+internal readonly record struct Marker(double Hz, double Db = 0, double Q = 1, bool Enabled = true, Luna.Core.Shape Shape = Luna.Core.Shape.Peak);
 
 public sealed class BandPlot : FrameworkElement
 {
     private static readonly int[] Ticks = [20, 50, 100, 250, 500, 1000, 2000, 5000, 10000, 20000];
+    internal double Preamp { get; set; }
+    internal bool Physical { get; set; }
     internal Marker[] Points { get; set; } = [];
     internal int Active { get; set; }
     private double Span => Math.Max(1, ActualWidth - 64);
@@ -22,8 +24,8 @@ public sealed class BandPlot : FrameworkElement
 
     internal void UpdateResponse()
     {
-        response = PreviewResponse.Calculate(Points);
-        others = PreviewResponse.Calculate(Points, Active);
+        response = PreviewResponse.Calculate(Points, Preamp);
+        others = PreviewResponse.Calculate(Points, Preamp, Active);
         InvalidateVisual();
     }
 
@@ -37,8 +39,9 @@ public sealed class BandPlot : FrameworkElement
     {
         double hz = Math.Round(20 * Math.Pow(1000, Math.Clamp((p.X - 40) / Span, 0, 1)));
         double gain = limit * (1 - 2 * (p.Y - 28) / Range) - others(hz);
+        if (Points[Active].Shape != Luna.Core.Shape.Peak) gain *= 2;
         return Points[Active] with { Hz = hz, Db = Points[Active].Enabled
-            ? Math.Round(Math.Clamp(gain, -6, 6), 1) : Points[Active].Db };
+            ? Math.Round(Math.Clamp(gain, Physical ? -18 : -6, Physical ? 12 : 6), 1) : Points[Active].Db };
     }
 
     internal int Hit(Point p)

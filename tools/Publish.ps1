@@ -19,7 +19,7 @@ try {
     }
     Copy-Item README.md $dest
     Copy-Item docs $dest -Recurse
-    $zip = Join-Path $PWD 'artifacts/Luna-0.1.0-win-x64.zip'
+    $zip = Join-Path $PWD 'artifacts/Luna-0.2.0-win-x64.zip'
     if (Test-Path $zip) { throw "Move the previous archive before packaging again." }
     [IO.Compression.ZipFile]::CreateFromDirectory($dest, $zip)
     Get-FileHash $zip -Algorithm SHA256

@@ -1,5 +1,7 @@
 # GM01 Pro · application integration review
 
+Historical review of the merge before 0.2.0. The desktop is no longer passive. See [current boundary](HARDWARE_SAFETY.md).
+
 No change to Core contracts or device command permissions is needed for this merge. See [evidence](DEVICES.md) and [operator limits](HARDWARE_SAFETY.md).
 
 ## What is actually enabled

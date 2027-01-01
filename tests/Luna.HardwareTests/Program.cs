@@ -65,7 +65,7 @@ if (args is ["--offline"] or ["--battery-once"])
 {
     ProtocolChecks.Run();
 
-    if (args[0] == "--offline") { await ConfigurationChecks.RunAsync(); await ReadChecks.RunAsync(); await BandTrial.TestAsync(); AudioChecks.Run(); return 0; }
+    if (args[0] == "--offline") { await ConfigurationChecks.RunAsync(); await ReadChecks.RunAsync(); await BandTrial.TestAsync(); AudioChecks.Run(); await LiveSessionChecks.RunAsync(); await PreampChecks.RunAsync(); await QuickSwitchChecks.RunAsync(); return 0; }
     if (!OperatingSystem.IsWindows()) return 77;
     try
     {

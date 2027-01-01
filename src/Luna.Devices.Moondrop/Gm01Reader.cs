@@ -51,7 +51,7 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
 
     private async Task<byte[]> ReadAsync(QueryKind kind, int index = 0)
     {
-        if (queried) await Task.Delay(60, lifetime).ConfigureAwait(false);
+        if (queried) await Task.Delay(15, lifetime).ConfigureAwait(false);
         queried = true;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         limit.CancelAfter(TimeSpan.FromSeconds(2));
@@ -97,11 +97,15 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
         return new Reading(true, new DeviceCapabilities(Support.Supported), level);
     }
 
+    internal Task<byte[]> ControlBatteryAsync() => ReadAsync(QueryKind.Battery);
+
     internal async Task<int> BatteryAsync() =>
         (await StatusAsync().ConfigureAwait(false)).BatteryPercent ?? throw new DeviceException(Fault.LinkLost);
 
     internal async Task<HardwareBand> SingleBandAsync(int index) =>
         DecodeBand(await ReadAsync(QueryKind.Band, index).ConfigureAwait(false), index);
+
+    internal async Task<double> PreampAsync() => Fixed(await ReadAsync(QueryKind.Preamp).ConfigureAwait(false), 4);
 
     internal async Task<DspSnapshot> DspAsync()
     {
@@ -109,7 +113,7 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
         var bands = ImmutableArray.CreateBuilder<HardwareBand>(10);
         for (int i = 0; i < 10; i++)
             bands.Add(await SingleBandAsync(i).ConfigureAwait(false));
-        double preamp = Fixed(await ReadAsync(QueryKind.Preamp).ConfigureAwait(false), 4);
+        double preamp = await PreampAsync().ConfigureAwait(false);
         await RequireLinkAsync().ConfigureAwait(false);
         return new(bands.MoveToImmutable(), preamp);
     }
@@ -189,6 +193,7 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
 
     internal static Fault MapError(int code) => code switch
     {
+        5 => Fault.Denied,
         32 or 33 => Fault.Busy,
         2 or 1167 => Fault.Removed,
         _ => Fault.Read

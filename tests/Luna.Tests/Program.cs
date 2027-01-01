@@ -113,6 +113,74 @@ await using (var test = new DeviceController(fake))
     Check(test.State.Status == Connection.Suspended && fake.Closed == fake.Opens, "late read discarded and sessions released");
 }
 
+static Sound NewSound(string firmware = "1.5.3") =>
+    new(firmware, new([new(Shape.Peak, 1000, 1, -1)], 0), false, true, new(true, 100, 0), OutputGain.High);
+
+var headset = new SoundProbe { Current = NewSound() };
+await using (var live = new DeviceController(headset))
+{
+    int notified = 0;
+    live.Changed += () => notified++;
+    await live.CheckAsync();
+    Check(live.State.Status == Connection.Disconnected && notified == 0 && headset.Checks == 0 && headset.Opens == 0,
+        "check without connection is a no-op");
+
+    await live.RefreshAsync();
+    var before = live.State.Confirmed!.Sound!;
+    await live.CheckAsync();
+    Check(headset.Checks == 1 && headset.Reads == 1 && live.State.Status == Connection.Connected &&
+        ReferenceEquals(before, live.State.Confirmed?.Sound), "check keeps confirmed sound instance");
+
+    await Reject(live.SubmitAsync(new SetEnc(before with { }, true)), Fault.Invalid);
+    Check(headset.Submits == 0 && live.State is { Status: Connection.Connected, Saving: false }, "unconfirmed instance never sent");
+
+    headset.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    var saving = new List<bool>();
+    live.Changed += () => saving.Add(live.State.Saving);
+    var submit = live.SubmitAsync(new SetEnc(before, true));
+    Check(live.State is { Saving: true, Status: Connection.Connected }, "saving while in flight");
+    var fresh = before with { Enc = true };
+    headset.Current = fresh;
+    headset.Gate.SetResult();
+    await submit;
+    Check(saving.Contains(true) && !saving[^1] && headset.Submits == 1 &&
+        live.State is { Status: Connection.Connected, Saving: false, Stale: false, Error: Fault.None } &&
+        ReferenceEquals(fresh, live.State.Confirmed?.Sound), "successful submit ends with fresh sound");
+}
+
+var older = new SoundProbe { Current = NewSound("1.6.0") };
+await using (var live = new DeviceController(older))
+{
+    await live.RefreshAsync();
+    await Reject(live.SubmitAsync(new SetLed(live.State.Confirmed!.Sound!, false)), Fault.Invalid);
+    Check(older.Submits == 0 && live.State.Status == Connection.Connected, "unverified firmware is read only");
+}
+
+foreach (var (name, failure, expected) in new (string, Exception?, Fault)[]
+{
+    ("restored", new DeviceException(Fault.Restored), Fault.Restored),
+    ("timeout", new DeviceException(Fault.Timeout), Fault.Uncertain),
+    ("read", new DeviceException(Fault.Read), Fault.Uncertain),
+    ("io", new IOException("Injected"), Fault.Uncertain),
+    ("link lost", new DeviceException(Fault.LinkLost), Fault.LinkLost),
+    ("denied", new DeviceException(Fault.Denied), Fault.Denied),
+    ("removed", new DeviceException(Fault.Removed), Fault.Removed),
+    ("deadline", null, Fault.Uncertain)
+})
+{
+    var probe = new SoundProbe { Current = NewSound(), Failure = failure };
+    await using var live = new DeviceController(probe, TimeSpan.FromMilliseconds(500));
+    await live.RefreshAsync();
+    if (failure == null) probe.Gate = new();
+    await live.SubmitAsync(new SetLed(live.State.Confirmed!.Sound!, false));
+    Check(live.State.Status != Connection.Connected && live.State.Error == expected && !live.State.Saving,
+        $"submit {name} -> {expected}");
+    if (expected == Fault.Removed) Check(live.State.Status == Connection.Disconnected, "submit removed disconnects");
+    await live.CheckAsync();
+    await live.RefreshAsync();
+    Check(probe.Submits == 1, $"submit {name} is not resent");
+}
+
 var path = Directory.CreateTempSubdirectory("luna-test-");
 try
 {
@@ -137,6 +205,26 @@ try
     catch (IOException) { Check((await File.ReadAllTextAsync(file)).Contains("42"), "future schema preserved"); }
 }
 finally { path.Delete(true); }
+
+Check(Preferences.Languages.SequenceEqual(["en", "ru", "zh"]), "language list");
+foreach (var (culture, language) in new[] { ("en-US", "en"), ("ru-RU", "ru"), ("zh-CN", "zh"), ("zh-TW", "zh"),
+    ("de-DE", "en"), ("ja-JP", "en"), ("", "en") })
+    Check(Preferences.LanguageOf(System.Globalization.CultureInfo.GetCultureInfo(culture)) == language,
+        $"language of '{culture}'");
+
+var languages = Directory.CreateTempSubdirectory("luna-language-");
+try
+{
+    var store = new LocalStore(languages.FullName);
+    Check((await store.LoadAsync("zh")).Data.Settings.Language == "zh", "Chinese default");
+    await store.SaveAsync(new(new("zh"), []));
+    var loaded = await new LocalStore(languages.FullName).LoadAsync("en");
+    Check(loaded is { Recovered: false, ReadOnly: false, Data.Settings.Language: "zh" }, "Chinese is saved and loaded");
+    await File.WriteAllTextAsync(Path.Combine(languages.FullName, "luna.json"),
+        """{"Schema":2,"Settings":{"Language":"de"},"Profiles":[]}""");
+    Check((await new LocalStore(languages.FullName).LoadAsync("ru")).Data.Settings.Language == "ru", "unknown language falls back");
+}
+finally { languages.Delete(true); }
 Console.WriteLine($"All {passed} checks passed.");
 
 sealed class Probe : IDeviceBackend, IDeviceSession
@@ -171,4 +259,31 @@ sealed class Probe : IDeviceBackend, IDeviceSession
         throw new InvalidOperationException();
     }
     public ValueTask DisposeAsync() { Closed++; return ValueTask.CompletedTask; }
+}
+
+sealed class SoundProbe : ISoundBackend, ISoundSession
+{
+    public required Sound Current;
+    public Exception? Failure;
+    public TaskCompletionSource? Gate;
+    public int Opens, Reads, Checks, Submits;
+    private Reading Now => new(true, new(Support.Supported), 83, Sound: Current);
+    public Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token) =>
+        Task.FromResult<IReadOnlyList<DeviceIdentity>>([new(1, 1, "test", "test", "model", "sound", Transport.UsbHid, 4)]);
+    public Task<IDeviceSession> OpenAsync(DeviceIdentity device, CancellationToken token)
+    {
+        Opens++;
+        return Task.FromResult<IDeviceSession>(this);
+    }
+    public Task<Reading> ReadAsync(CancellationToken token) { Reads++; return Task.FromResult(Now); }
+    public Task<Reading> CheckLinkAsync(CancellationToken token) { Checks++; return Task.FromResult(Now); }
+    public async Task<Reading> SubmitAsync(Change change, CancellationToken token)
+    {
+        Submits++;
+        if (Gate != null) await Gate.Task.WaitAsync(token);
+        if (Failure != null) throw Failure;
+        return Now;
+    }
+    public Task<Reading> ApplyAsync(SetDemoLevel command, CancellationToken token) => throw new InvalidOperationException();
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

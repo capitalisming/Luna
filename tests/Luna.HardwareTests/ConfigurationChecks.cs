@@ -4,13 +4,27 @@ using Luna.Devices.Moondrop;
 
 internal static class ConfigurationChecks
 {
-    private sealed class Device : MemoryStream
+    internal sealed class Device : MemoryStream
     {
         internal DspSnapshot Snapshot = ProfileTrial.Flat;
         internal bool Led = true, Enc;
         internal int Writes, FailAt = -1;
+        // FailAfter: the write takes effect and then reports an error.
+        internal int FailAfter = -1;
+        internal List<DspSnapshot> States = []; // The equalizer after every accepted write.
+        internal Func<byte, bool>? GarbleIf;
+        internal Func<byte, int, bool>? IgnoreIf; // A write the headset accepts and drops.
+        internal List<(string Op, long Time)> Log = []; // W or R, command and band index.
+        internal int Overlaps; // Frames sent while a reply was still unread.
         internal bool IgnoreSwitch;
         internal bool Gone;
+        internal bool Linked = true;
+        internal string Firmware = "1.5.3";
+        internal byte Battery = 83;
+        // A command in Garbled gets a malformed reply. Its real reply could still arrive on that handle.
+        internal HashSet<byte> Garbled = [];
+        internal bool LateReplyPossible;
+        internal int QueriesAfterFailure;
         internal byte Prompt = 1, Gain;
         private byte[]? pending;
         private static short Fixed(double value) => checked((short)(value * 256));
@@ -18,13 +32,20 @@ internal static class ConfigurationChecks
         {
             token.ThrowIfCancellationRequested();
             byte[] f = input.ToArray();
-            if (f.Length != 64 || f[0] != 75 || pending != null) throw new InvalidOperationException();
+            if (f.Length != 64 || f[0] != 75) throw new InvalidOperationException();
+            if (pending != null)
+            {
+                Overlaps++;
+                throw new InvalidOperationException("Query while a reply is outstanding");
+            }
             int i = f[5];
+            Log.Add(((f[1] == 1 ? "W" : "R") + f[2] + (f[2] == 9 ? "." + i : ""), System.Diagnostics.Stopwatch.GetTimestamp()));
             if (f[1] == 1)
             {
                 Writes++;
                 if (Gone) throw new IOException("Disconnected");
                 if (FailAt == Writes) throw new IOException("Injected interruption");
+                if (IgnoreIf?.Invoke(f[2], i) == true) return ValueTask.CompletedTask;
                 switch (f[2])
                 {
                     case 9 when f[3] == 11 && i < 10 && f[4] == 0 && f[6] == 0 && f[7] == 0:
@@ -43,13 +64,17 @@ internal static class ConfigurationChecks
                     case 52 when f[3] == 1 && f[4] <= 1: if (!IgnoreSwitch) Enc = f[4] == 1; break;
                     default: throw new InvalidOperationException("Disallowed write");
                 }
+                States.Add(Snapshot);
+                if (FailAfter == Writes) throw new IOException("Injected late interruption");
                 return ValueTask.CompletedTask;
             }
             if (f[1] != 128) throw new InvalidOperationException();
+            if (LateReplyPossible) QueriesAfterFailure++;
             switch (f[2])
             {
-                case 49: f[3] = 1; f[4] = 1; break;
-                case 12: f[3] = 5; "1.5.3"u8.CopyTo(f.AsSpan(4)); break;
+                case 49: f[3] = 1; f[4] = (byte)(Linked ? 1 : 0); break;
+                case 39: f[3] = 6; f[8] = 1; f[9] = Battery; break;
+                case 12: f[3] = (byte)System.Text.Encoding.ASCII.GetBytes(Firmware, f.AsSpan(4)); break;
                 case 9:
                     var band = Snapshot.Bands[i];
                     f[3] = 11;
@@ -65,14 +90,16 @@ internal static class ConfigurationChecks
                 case 52: f[3] = 1; f[4] = (byte)(Enc ? 1 : 0); break;
                 default: throw new InvalidOperationException("Unexpected read");
             }
+            if (Garbled.Contains(f[2]) || GarbleIf?.Invoke(f[2]) == true) { f[3] = 0; LateReplyPossible = true; }
             pending = f;
             return ValueTask.CompletedTask;
         }
-        public override ValueTask<int> ReadAsync(Memory<byte> output, CancellationToken token = default)
+        public override async ValueTask<int> ReadAsync(Memory<byte> output, CancellationToken token = default)
         {
+            await Task.Yield(); // A real reply is not instant, so a second query could overtake it.
             pending!.CopyTo(output);
             pending = null;
-            return ValueTask.FromResult(64);
+            return 64;
         }
     }
 

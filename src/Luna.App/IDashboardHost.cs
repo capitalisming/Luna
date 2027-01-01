@@ -17,6 +17,9 @@ public interface IDashboardHost
     event Action Changed;
     Task SwitchModeAsync();
     Task RefreshAsync();
+    Task SubmitAsync(Change change);
+    Task<Curve?> ImportCurveAsync();
+    Task ExportCurveAsync(Curve curve);
     Task SimulateAsync(Scenario scenario);
     Task ApplyAsync(int level);
     Task SaveProfileAsync(string name, int level);
@@ -24,4 +27,3 @@ public interface IDashboardHost
     Task ConfigureAsync(Preferences settings);
     Task ExportAsync();
 }
-

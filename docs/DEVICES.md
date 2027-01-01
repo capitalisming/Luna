@@ -17,7 +17,7 @@ Windows 11 operator evidence, 35D8:0133, MI_03, revision 0100, firmware 1.5.3. T
 
 | Feature | Physical evidence | Host boundary |
 |---|---|---|
-| Link and battery | Linked, 90% before and after a physical reconnect | Charging unknown |
+| Link and battery | Linked, 90% before and after a physical reconnect. On 2026-12-31 80%, then 90% a few minutes into charging from a wall adapter | Only 80 and 90 were ever seen, so steps of 10 are likely. The reply was otherwise identical while charging, so it carries no charging flag. On a USB cable to the PC the headset exposes one HID collection without the control channel |
 | Firmware | 1.5.3 | Other versions fail closed on edits |
 | Ten-band PEQ | 10/10 changed bands read back exactly and original profile restored | Peak and two shelf types. Positive boosts and the entire parameter space were not tested on hardware |
 | Preamp | 0 to -2 to 0 dB verified | No automatic compensation |
@@ -42,7 +42,7 @@ The application host can opt in via MoondropBackend.WithReadOnlyTelemetry() in D
 4. Allow a single explicit operation per capture. ApplyAsync takes a normalized DspSnapshot. SetSwitchAsync takes DualMicEnc or Indicator. SetPromptsEnabledAsync and SetGainAsync require a freshly read expected value. Never apply from a timer, slider movement, startup, import or reconnect. Capture again after every operation.
 5. Show success only on Applied or Unchanged. Restored means the change failed and rollback was verified. Uncertain or an exception after submission requires stale state, no automatic retry and a fresh read before playback. Keep the existing controller timeout for status only. A full update and recovery can take longer.
 
-The ten observed centers are 25, 53, 113, 240, 509, 1082, 2299, 4885, 10378 and 20000 Hz. Starting at byte zero including report ID, compact responses have index at 5, unsigned Hz at 8, signed Q at 10, signed gain at 12 and type at 14. Q and dB use signed little-endian units of 1/256. Preserve 179/256 even if displayed as 0.70. Editor guardrails are 20 to 20000 Hz, Q 0.1 to 10, gain -18 to +12 dB, preamp -96 to 0 dB. Live shelves require Q at most 1. The conservative boost sum must fit the selected attenuation. These are software limits, not verified firmware extremes. The older Set1082HzGainAsync is a narrow compatibility API. Prefer the receiver-bound session.
+The ten observed centers are 25, 53, 113, 240, 509, 1082, 2299, 4885, 10378 and 20000 Hz. Starting at byte zero including report ID, compact responses have index at 5, unsigned Hz at 8, signed Q at 10, signed gain at 12 and type at 14. Q and dB use signed little-endian units of 1/256. Preserve 179/256 even if displayed as 0.70. Editor guardrails are 20 to 20000 Hz, Q 0.1 to 10, gain -18 to +12 dB, preamp -96 to 0 dB. Live shelves require Q at most 1. The worst-case response peak must fit the selected attenuation. These are software limits, not verified firmware extremes. The older Set1082HzGainAsync is a narrow compatibility API. Prefer the receiver-bound session.
 
 ### Protocol research
 
@@ -152,6 +152,6 @@ The application host can expose endpoint snapshots separately from Reading after
 
 Equalizer takes an immutable EqPreset with explicit sample rate. The model follows the [W3C Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/). Divide coefficients by a0 and require |a2| < 1 and |a1| < 1+a2. Evaluate (b0+b1 z⁻¹+b2 z⁻²)/(1+a1 z⁻¹+a2 z⁻²) on the unit circle. Sum 20 log10 magnitudes plus preamp. Exact zeros use a plotting floor of −300 dB per section. Bypass is identity.
 
-Preview guardrails only: 8–384 kHz sample rate, 0–32 bands, 1 Hz to Nyquist minus 1 Hz, ±48 dB peak/shelf gain, ±96 dB preamp. Use Q 0.01–100 for peaks, low/high pass, constant-peak band pass and notch. Pass and notch filters require zero gain. Shelves require slope S in (0.001,1] and no Q. Hardware minima, maxima, step sizes, coefficient precision, band count, channel layout, clipping stages and internal rate are all unknown. No hardware quantization or profile import is authorized by these bounds.
+Preview guardrails only: 8–384 kHz sample rate, 0–32 bands, 1 Hz to Nyquist minus 1 Hz, ±48 dB peak/shelf gain, ±96 dB preamp. Use Q 0.01–100 for peaks, low/high pass, constant-peak band pass and notch. Pass and notch filters require zero gain. Shelves require slope S in (0.001,2] and no Q. Values above 1 only express an ordinary Q as a slope. Hardware minima, maxima, step sizes, coefficient precision, band count, channel layout, clipping stages and internal rate are all unknown. No hardware quantization or profile import is authorized by these bounds.
 
 Plot returns log Hz and aligned total and per-band dB arrays. Estimate searches a mirrored logarithmic grid including DC, Nyquist and band centers, then refines local peaks numerically. Suggested preamp subtracts max(0, peak + margin) from the current preamp. This estimate can miss narrow extrema and cannot bound transients or intermediate overflow. UI should label preview and advisory compensation explicitly. No audio or settings change takes place.

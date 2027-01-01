@@ -23,6 +23,7 @@ internal sealed class TestHost : IDashboardHost
     public IReadOnlyList<Profile> Profiles { get; private set; } = [];
     public bool StorageError => false;
     public int Commands { get; private set; }
+    public int Configurations { get; private set; }
     public event Action? Changed;
 
     public void Publish(DeviceState next)
@@ -31,6 +32,33 @@ internal sealed class TestHost : IDashboardHost
         Changed?.Invoke();
     }
 
+    public List<Change> Submitted { get; } = [];
+    public Exception? SubmitFailure { get; set; }
+    public Curve? Imported { get; set; }
+    public Exception? ImportFailure { get; set; }
+    public List<Curve> Exported { get; } = [];
+
+    // Publishing a new state stays with the test: a submit alone confirms nothing.
+    public Task SubmitAsync(Change change)
+    {
+        Submitted.Add(change);
+        return SubmitFailure == null ? Task.CompletedTask : Task.FromException(SubmitFailure);
+    }
+
+    public Task<Curve?> ImportCurveAsync() =>
+        ImportFailure == null ? Task.FromResult(Imported) : Task.FromException<Curve?>(ImportFailure);
+
+    public Task ExportCurveAsync(Curve curve)
+    {
+        Exported.Add(curve);
+        return Task.CompletedTask;
+    }
+
+    public void UsePhysical(DeviceState state)
+    {
+        IsSimulator = false;
+        Publish(state);
+    }
     public Task RefreshAsync()
     {
         Changed?.Invoke();
@@ -67,6 +95,7 @@ internal sealed class TestHost : IDashboardHost
 
     public Task ConfigureAsync(Preferences settings)
     {
+        Configurations++;
         Settings = settings;
         return RefreshAsync();
     }
@@ -159,7 +188,7 @@ internal static class Program
             GraphKey(System.Windows.Input.Key.Left);
             Check(plot.SelectedBand == 7 && Field<TextBox>("Frequency").Text == "2000", "left restores selection");
             Check(Math.Abs(plot.ResponseAt(2000) - 2.5) < .6, "studio response");
-            Get<ComboBox>("ToneBox").SelectedIndex = 1;
+            Get<ComboBox>("ToneBox").SelectedIndex = 0;
             Check(Math.Abs(plot.ResponseAt(2000)) < 1e-8, "neutral response");
             Enter("Gain", "2,5");
             Enter("Q", "1.4");
@@ -227,7 +256,7 @@ internal static class Program
             Select("SettingsTab");
             Click("LeaveButton");
             Paint("offline");
-            Check(editor.IsVisible && editor.IsEnabled && !Get<Button>("LaunchButton").IsVisible, "offline preview without simulator controls");
+            Check(!editor.IsVisible && !editor.IsEnabled && !Get<Button>("LaunchButton").IsVisible, "no offline EQ on physical device");
             Select("SettingsTab");
             Check(!host.IsSimulator && Get<StackPanel>("Physical").IsVisible && !Get<RadioButton>("ProfileTab").IsVisible, "inventory mode");
             Check(!Get<StackPanel>("Charge").IsVisible && !Get<Slider>("Level").IsVisible, "no invented hardware state");
@@ -267,6 +296,14 @@ internal static class Program
             Select("ProfileTab");
             Paint("profiles");
             Check(ProfileAction().Content.Equals("Apply"), "profile translated after switch");
+            PhysicalChecks.Run(window, Check);
+            DesktopHostChecks.Run(Check);
+            PreampChecks.Run(window, Check);
+            PresetChecks.Run(window, Check);
+            LanguageChecks.Run(window, Check);
+            TabChecks.Run(window, Check);
+            QuickPresetChecks.Run(window, Check);
+            WiredChecks.Run(window, Check);
             Console.WriteLine($"All {passed} UI checks passed.");
             return 0;
         }

@@ -18,6 +18,15 @@ internal static class Gm01Configuration
         await Task.Delay(75, limit.Token).ConfigureAwait(false);
     }
 
+    // Curve writes are paced like the vendor app. The readback catches a lost one.
+    private static async Task SendCurveAsync(Stream io, byte[] frame, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(2000);
+        await io.WriteAsync(frame, limit.Token).ConfigureAwait(false);
+        await Task.Delay(25, limit.Token).ConfigureAwait(false);
+    }
+
     private static byte[] Encode(DspSnapshot profile, int index)
     {
         var data = new byte[64];
@@ -58,9 +67,28 @@ internal static class Gm01Configuration
         // Restrict live writes to peaking and monotonic shelves. Keep untested pass/disable modes preview-only.
         if (expected.Bands.Concat(target.Bands).Any(b => b.TypeCode is < 1 or > 3 || (b.TypeCode != 2 && b.Q > 1)))
             throw new DeviceException(Fault.Unsupported);
-        // Conservative gain budget includes all simultaneous boosts. No inferred hardware sample rate.
-        if (target.Bands.Sum(b => Math.Max(b.GainDb, 0)) + target.PreampDb > 0)
+        if (Gm01Level.Peak(target) > Gm01Level.Tolerance)
             throw new DeviceException(Fault.Invalid);
+    }
+
+    // The state after each write. Index -1 is the preamp. Bands change one at a time, so a boost can
+    // briefly lose the cut that masks it. The preamp stays low enough for every state in between.
+    private static List<(int Index, DspSnapshot State)> Plan(DspSnapshot initial, DspSnapshot target, int[] order)
+    {
+        var states = new List<DspSnapshot>();
+        var bands = initial.Bands;
+        foreach (int index in order)
+            states.Add(new(bands = bands.SetItem(index, target.Bands[index]), 0));
+        double hold = Math.Min(initial.PreampDb, target.PreampDb);
+        double peak = states.SkipLast(1).Select(Gm01Level.Peak).DefaultIfEmpty(0).Max();
+        if (hold + peak > Gm01Level.Tolerance) hold = Math.Floor(-peak * 256) / 256;
+        if (hold < -96) throw new DeviceException(Fault.Invalid);
+
+        var steps = new List<(int, DspSnapshot)>();
+        if (hold < initial.PreampDb) steps.Add((-1, initial with { PreampDb = hold }));
+        steps.AddRange(order.Zip(states, (index, state) => (index, state with { PreampDb = hold })));
+        if (hold < target.PreampDb) steps.Add((-1, target));
+        return steps;
     }
 
     internal static async Task<UpdateResult> ApplyCoreAsync(Stream stream, DspSnapshot expected, DspSnapshot target,
@@ -70,21 +98,45 @@ internal static class Gm01Configuration
         var reader = await StartAsync(stream, ct).ConfigureAwait(false);
         var initial = await reader.DspAsync().ConfigureAwait(false);
         if (!Gm01Profiles.Same(initial, expected)) throw new DeviceException(Fault.Invalid);
-        var order = Enumerable.Range(0, 10).Where(i => initial.Bands[i] != target.Bands[i])
-            .OrderBy(i => Math.Max(0, target.Bands[i].GainDb) - Math.Max(0, initial.Bands[i].GainDb)).ToList();
-        if (target.PreampDb < initial.PreampDb) order.Insert(0, -1);
-        if (target.PreampDb > initial.PreampDb) order.Add(-1);
-        if (order.Count == 0) return UpdateResult.Unchanged;
-        var applied = new Stack<int>();
+        return await WriteCurveAsync(stream, reader, initial, target,
+            Enumerable.Range(0, 10).Where(i => initial.Bands[i] != target.Bands[i]), trial, ct, report).ConfigureAwait(false);
+    }
+
+    /// <summary>Replaces the whole curve without reading the ten bands first, which would take over a second.
+    /// The preamp is read: it decides how loud any band can get, so another program's value stops the write.
+    /// Every band is written, so a band changed elsewhere in the meantime cannot survive.</summary>
+    internal static async Task<UpdateResult> ReplaceCoreAsync(Stream stream, DspSnapshot confirmed, DspSnapshot target,
+        CancellationToken ct)
+    {
+        Validate(confirmed, target);
+        if (Gm01Profiles.Same(confirmed, target)) return UpdateResult.Unchanged;
+        var reader = await StartAsync(stream, ct).ConfigureAwait(false);
+        if (await reader.PreampAsync().ConfigureAwait(false) != confirmed.PreampDb) throw new DeviceException(Fault.Invalid);
+        return await WriteCurveAsync(stream, reader, confirmed, target, Enumerable.Range(0, 10), false, ct, null).ConfigureAwait(false);
+    }
+
+    private static async Task<UpdateResult> WriteCurveAsync(Stream stream, Gm01Reader reader, DspSnapshot initial,
+        DspSnapshot target, IEnumerable<int> bands, bool trial, CancellationToken ct, Action<string>? report)
+    {
+        var order = bands
+            .OrderBy(i => Math.Max(0, target.Bands[i].GainDb) - Math.Max(0, initial.Bands[i].GainDb)).ToArray();
+        var steps = Plan(initial, target, order);
+        if (steps.Count == 0) return UpdateResult.Unchanged;
+        var applied = new Stack<(int Index, DspSnapshot Before)>();
+        var state = initial;
         var result = UpdateResult.Uncertain;
         bool matched = false;
         try
         {
-            foreach (int index in order)
+            foreach (var (index, next) in steps)
             {
                 ct.ThrowIfCancellationRequested();
-                applied.Push(index);
-                await SendAsync(stream, Encode(target, index), ct).ConfigureAwait(false);
+                applied.Push((index, state));
+                state = next;
+                await SendCurveAsync(stream, Encode(next, index), ct).ConfigureAwait(false);
+                // Boosts rely on a lowered preamp, so confirm it before the first band.
+                if (index == -1 && applied.Count == 1 && steps.Count > 1 &&
+                    await reader.PreampAsync().ConfigureAwait(false) != next.PreampDb) throw new DeviceException(Fault.Write);
             }
             var observed = await reader.DspAsync().ConfigureAwait(false);
             matched = Gm01Profiles.Same(observed, target);
@@ -102,9 +154,13 @@ internal static class Gm01Configuration
                 using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(9));
                 try
                 {
-                    // Reverse dependency order. Never restore through a replacement handle.
-                    foreach (int index in applied)
+                    // A band not reached yet may hold a value from another program. It goes first, while the
+                    // preamp is still at its lowest.
+                    foreach (int index in order.Where(i => applied.All(a => a.Index != i)))
                         await SendAsync(stream, Encode(initial, index), recovery.Token).ConfigureAwait(false);
+                    // Reverse dependency order. Never restore through a replacement handle.
+                    foreach (var (index, before) in applied)
+                        await SendAsync(stream, Encode(before, index), recovery.Token).ConfigureAwait(false);
                     var restored = await new Gm01Reader(stream, recovery.Token, null).DspAsync().ConfigureAwait(false);
                     if (Gm01Profiles.Same(restored, initial)) result = UpdateResult.Restored;
                 }

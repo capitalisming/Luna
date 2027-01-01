@@ -2,14 +2,14 @@
 
 Independent desktop companion for MOONDROP devices on Windows 11 x64. This project is not affiliated with or endorsed by MOONDROP.
 
-**0.1.0 preview** detects the USB interface of the GM01 Pro. Four HID collections can belong to one receiver. The desktop remains in passive mode. Link, battery and DSP operations are separate hardware-module capabilities. See [integration review](docs/GM01_INTEGRATION.md) and [observations](docs/DEVICES.md).
+**0.2.0 preview** reads link, battery and settings of the GM01 Pro and changes them only after an explicit action. Changes are enabled for firmware 1.5.3, other versions are view only. Reading, the indicator, EQ presets and the USB cable hint were tried on one physical headset. Luna works through the 2.4 GHz receiver, not over the USB cable. See [current boundary](docs/HARDWARE_SAFETY.md) for what remains unverified. See [integration review](docs/GM01_INTEGRATION.md) and [observations](docs/DEVICES.md).
 
 ## Быстрый старт
 
 1. Распакуйте весь архив Windows x64 в отдельную папку и запустите Luna.exe. Права администратора, интернет и отдельная установка .NET не требуются.
-2. На вкладке «Устройство» проверьте результат обнаружения USB. Если приёмник не найден, подключите его и нажмите «Обновить».
+2. Закройте другие программы для гарнитуры, подключите приёмник и включите наушники. На вкладке «Звук» появятся связь, заряд и текущая кривая. Пресет, выбранный в списке, применяется сразу. Правки на графике меняют звук только после кнопки «Применить». По USB-кабелю Luna наушниками не управляет, нужен приёмник.
 3. Нажмите «Запустить симулятор», чтобы проверить тестовый уровень, сценарии ошибок и профили. Они не меняют звук. При возврате к USB Luna закроет симулятор.
-4. В настройках доступны язык, светлая, тёмная и системная темы, поведение при закрытии и локальный журнал. По умолчанию крестик скрывает окно. Для выхода откройте меню значка Luna в трее.
+4. В настройках доступны язык (русский, английский, китайский), светлая, тёмная и системная темы, поведение при закрытии и локальный журнал. По умолчанию крестик скрывает окно. Для выхода откройте меню значка Luna в трее.
 
 ## Quick start
 

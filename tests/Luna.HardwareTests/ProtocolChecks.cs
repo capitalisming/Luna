@@ -14,6 +14,23 @@ internal static class ProtocolChecks
         Reject(() => BatteryProbe.Select([valid, valid, other, other]));
         Reject(() => BatteryProbe.Select([valid with { Output = "0 []" }, other, other, other]));
         Reject(() => BatteryProbe.Select([valid with { Revision = 2 }, other, other, other]));
+        // One collection means the headset itself on a cable, without the dongle.
+        static void Selects(Fault expected, params Layout[] descriptors)
+        {
+            try { BatteryProbe.Select(descriptors); }
+            catch (DeviceException e) when (e.Fault == expected) { return; }
+            catch (DeviceException e) { throw new InvalidOperationException($"{descriptors.Length} collections gave {e.Fault}, not {expected}"); }
+            throw new InvalidOperationException($"{descriptors.Length} collections were accepted");
+        }
+        Selects(Fault.Wired, other);
+        Selects(Fault.Wired, valid);
+        Selects(Fault.Unsupported);
+        Selects(Fault.Unsupported, valid, other);
+        Selects(Fault.Unsupported, other, valid, other);
+        Selects(Fault.Unsupported, valid, other, other, other, other);
+        Selects(Fault.Unsupported, other, other, other, other);
+        Selects(Fault.Multiple, valid, valid);
+        Selects(Fault.Multiple, valid, valid, other, other);
         var sample = (byte[])query.Clone();
         sample[3] = 6;
         sample[8] = 1;

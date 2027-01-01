@@ -12,6 +12,7 @@ Luna.Core/Contracts.cs is authoritative. The composition root supplies one backe
 | DeviceState | Immutable snapshot. Only Connected, linked, non-stale Confirmed may be shown as current. Pending is a separate request. LastUpdatedAt timestamps accepted observations in UTC. |
 | SetDemoLevel | Simulation only, explicit user action. Controller blocks physical writes even if a backend mistakenly advertises support. No volume semantics. |
 | IDashboardHost | UI thread facade. Read current snapshot after Changed. SwitchModeAsync disposes the old controller before opening another. No settings are replayed. |
+| ISoundSession | CheckLinkAsync keeps the confirmed Sound instance unless a reading changed, and then carries over the other values. DesktopHost moves a waiting change to the newer instance only if the setting it changes is the same. SubmitAsync takes one Change built from that instance and returns that Sound with only the changed setting replaced, after reading that setting back. Restored or Uncertain ends the session until a refresh. |
 | LocalStore | One process writer. Serialize load and save with a semaphore. No hardware state restoration. Reject future schemas for writing. |
 
 ## State transitions

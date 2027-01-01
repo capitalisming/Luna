@@ -46,7 +46,10 @@ public static class Gm01Profiles
     internal static bool Same(DspSnapshot a, DspSnapshot b) =>
         a.PreampDb == b.PreampDb && a.Bands.SequenceEqual(b.Bands);
 
-    public static Equalizer Preview(DspSnapshot input, int assumedSampleRate)
+    public static Equalizer Preview(DspSnapshot input, int assumedSampleRate) => Preview(input, assumedSampleRate, true);
+
+    // It is not known whether the headset reads a shelf's Q as cookbook slope or as ordinary Q.
+    internal static Equalizer Preview(DspSnapshot input, int assumedSampleRate, bool shelfSlope)
     {
         var snapshot = Normalize(input);
         EqBand Convert(HardwareBand b)
@@ -64,7 +67,9 @@ public static class Gm01Profiles
             if (type is FilterType.LowShelf or FilterType.HighShelf)
             {
                 if (b.Q > 1) throw new DeviceException(Fault.Unsupported);
-                return new(type, b.Hertz, b.GainDb, ShelfSlope: b.Q);
+                double a = Math.Pow(10, b.GainDb / 40);
+                return new(type, b.Hertz, b.GainDb, ShelfSlope: shelfSlope ? b.Q :
+                    1 / (1 + (1 / (b.Q * b.Q) - 2) / (a + 1 / a)));
             }
             return new(type, b.Hertz, b.GainDb, b.Q);
         }

@@ -1,4 +1,5 @@
 using System;
+using Luna.Core;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -13,18 +14,122 @@ public partial class BandEditor : UserControl
 {
     private static readonly Marker[] Initial = [new(31), new(63), new(125), new(250), new(500),
         new(1000), new(2000), new(4000), new(8000), new(16000)];
-    private sealed record Snapshot(Marker[] Markers, int Index);
+    private sealed record Snapshot(Marker[] Markers, int Index, double Preamp = 0, bool Auto = false);
     private readonly List<Snapshot> undo = [], redo = [];
     private Snapshot? drag, saved;
     private Vector offset;
-    private static readonly Marker[] Studio = [new(26, 1.6, .65), new(55, 1.8, .75),
+    private static readonly Marker[] Music = [new(26, 1.6, .65), new(55, 1.8, .75),
         new(110, .3), new(230, -1.1, .8), new(460, .2), new(930, .55),
         new(2000, 2.5, 1.4), new(4100, .7), new(8800, .2), new(16500)];
+    // Starting points based on published reviews, neither measured nor heard here. Reviews describe a
+    // strong sub-bass and a dip near 3.7 kHz. Games: less rumble, more of the range that carries footsteps.
+    private static readonly Marker[] Games = [new(31, -3.5, .7), new(63, -2.5, .8), new(125, -1.5), new(250, -1),
+        new(500), new(1000, .5), new(2200, 2), new(3700, 3, 1.6), new(8000, .5), new(16000)];
+    // Some weight below, less mud and clearer dialogue.
+    private static readonly Marker[] Movies = [new(31, 2, .8), new(63, 1), new(125), new(250, -1.5), new(500, -.5),
+        new(1000, .5), new(2500, 1.5), new(3700, 1.5, 1.8), new(8000), new(16000)];
+    // Calls and podcasts: speech range only.
+    private static readonly Marker[] Speech = [new(31, -6, .6), new(63, -4, .8), new(125, -2), new(250, -1), new(500),
+        new(1000, 1), new(2000, 2), new(3700, 2.5, 1.4), new(8000, -1), new(16000, -2)];
+    internal static readonly string[] PresetNames = ["Neutral", "Music", "Games", "Movies", "Speech"];
+    private static readonly Marker[][] Presets = [Initial, Music, Games, Movies, Speech];
     internal event Action? PresetChanged;
-    internal int PresetIndex => Studio.SequenceEqual(Plot.Points) ? 0 : Initial.SequenceEqual(Plot.Points) ? 1 : 2;
+    // The index after the last preset stands for a custom curve.
+    internal int PresetIndex => Array.FindIndex(Presets, Shows) is >= 0 and var index ? index : Presets.Length;
+    // The headset keeps its own frequencies while flat, so any curve without gain is flat there.
+    private bool Shows(Marker[] preset) => source != null && preset == Initial
+        ? Plot.Preamp == 0 && Plot.Points.All(p => p.Db == 0)
+        : preset.Select(Snap).SequenceEqual(Plot.Points.Select(Snap)) &&
+            // With another preamp the curve is custom, so choosing the preset again can set its level.
+            (source == null || auto || Plot.Preamp == PreviewResponse.AutoPreamp(ToCurve()));
+    // The device stores gain and Q as multiples of 1/256.
+    private static double Snap(double value) => Math.Round(value * 256, MidpointRounding.AwayFromZero) / 256;
+    private static Marker Snap(Marker marker) => marker with { Db = Snap(marker.Db), Q = Snap(marker.Q) };
     private bool inDemo;
     private Marker Current => Plot.Points[Plot.Active];
-    private Snapshot Capture() => new((Marker[])Plot.Points.Clone(), Plot.Active);
+    private Snapshot Capture() => new((Marker[])Plot.Points.Clone(), Plot.Active, Plot.Preamp, auto);
+
+    private Curve? source;
+    private bool loading, auto;
+    internal event Action<Curve>? Submit;
+    internal Curve ToCurve()
+    {
+        var curve = new Curve([.. Plot.Points.Select(p => new Filter(p.Shape, (int)p.Hz, p.Q, p.Db))], Plot.Preamp);
+        return auto ? curve with { Preamp = PreviewResponse.AutoPreamp(curve) } : curve;
+    }
+    private static Snapshot Convert(Curve curve, int index) =>
+        new(Convert(curve), index, curve.Preamp, curve.Preamp == PreviewResponse.AutoPreamp(curve));
+    private static Marker[] Convert(Curve curve) => curve.Bands.Select(b =>
+        new Marker(b.Hertz, b.Gain, b.Quality, true, b.Shape)).ToArray();
+
+    internal void LoadHardware(Curve? curve, bool translated)
+    {
+        // A missing or equal readback keeps the unsaved draft. Only a different curve replaces it.
+        curve ??= source;
+        if (curve == null) return;
+        bool replaced = source == null || !Same(source, curve);
+        if (!replaced && !translated) return;
+        if (replaced && source != null && Same(ToCurve(), curve))
+        {
+            // The device confirmed this draft. Undo can still bring back the previous curve.
+            Attach(curve);
+            replaced = false;
+        }
+        loading = true;
+        try
+        {
+            if (translated || FilterBox.ItemsSource == null)
+                FilterBox.ItemsSource = new[] { FindResource("LowShelf"), FindResource("Peak"), FindResource("HighShelf") };
+            if (replaced)
+            {
+                int index = source == null ? 6 : Plot.Active;
+                Forget();
+                Attach(curve);
+                Restore(Convert(curve, index));
+            }
+            else Refresh();
+        }
+        finally { loading = false; }
+    }
+
+    private static bool Same(Curve a, Curve b) => a.Preamp == b.Preamp && a.Bands.SequenceEqual(b.Bands);
+
+    private void Forget()
+    {
+        Abort();
+        saved = null;
+        undo.Clear();
+        redo.Clear();
+    }
+
+    private void Attach(Curve? curve)
+    {
+        source = curve;
+        Plot.Physical = curve != null;
+        HardwareStrip.Visibility = curve != null ? Visibility.Visible : Visibility.Collapsed;
+        EnabledBand.Visibility = curve == null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    internal void Stage(Curve curve)
+    {
+        if (source == null) return;
+        Record(Capture());
+        Restore(Convert(curve, Plot.Active));
+    }
+
+    private void FilterChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading || source == null || FilterBox.SelectedIndex < 0) return;
+        var shape = (Shape)(FilterBox.SelectedIndex + 1);
+        if (shape != Shape.Peak && Current.Q > 1)
+        {
+            Refresh();
+            Error.Text = (string)FindResource("ShelfQ");
+            Error.Visibility = Visibility.Visible;
+            return;
+        }
+        Change(Current with { Shape = shape });
+    }
 
     public BandEditor()
     {
@@ -47,17 +152,17 @@ public partial class BandEditor : UserControl
         if (simulation != inDemo)
         {
             inDemo = simulation;
-            Abort();
-            saved = null;
-            undo.Clear();
-            redo.Clear();
-            Restore(new((Marker[])(simulation ? Studio : Initial).Clone(), 6));
+            Forget();
+            Attach(null);
+            Restore(new((Marker[])(simulation ? Music : Initial).Clone(), 6));
         }
         else if (translated) Refresh();
     }
 
     private void Restore(Snapshot value)
     {
+        Plot.Preamp = value.Preamp;
+        auto = value.Auto;
         Plot.Points = value.Markers;
         Plot.Active = value.Index;
         Refresh();
@@ -66,9 +171,10 @@ public partial class BandEditor : UserControl
     private void Refresh()
     {
         var culture = Language.GetEquivalentCulture();
+        // Three decimals are enough for a displayed device value to parse back to the same 1/256 step.
         Frequency.Text = Current.Hz.ToString("0", culture);
-        Gain.Text = Current.Db.ToString("+0.0;-0.0;0.0", culture);
-        Q.Text = Current.Q.ToString("0.00", culture);
+        Gain.Text = Current.Db.ToString(source == null ? "+0.0;-0.0;0.0" : "+0.0##;-0.0##;0.0", culture);
+        Q.Text = Current.Q.ToString(source == null ? "0.00" : "0.00#", culture);
         EnabledBand.IsChecked = Current.Enabled;
         Undo.IsEnabled = undo.Count > 0;
         Redo.IsEnabled = redo.Count > 0;
@@ -79,6 +185,34 @@ public partial class BandEditor : UserControl
         Error.Visibility = Visibility.Collapsed;
         Recall.Visibility = different ? Visibility.Visible : Visibility.Collapsed;
         SaveLabel.SetResourceReference(TextBlock.TextProperty, saved == null || different ? "Remember" : "Saved");
+        Remember.SetResourceReference(ToolTipProperty, source == null ? "SessionOnly" : "Apply");
+        if (source != null)
+        {
+            var wasLoading = loading;
+            loading = true;
+            FilterBox.SelectedIndex = (int)Current.Shape - 1;
+            loading = wasLoading;
+            var draft = ToCurve();
+            // A drag reads levels off the plot, so shift the whole curve only after it ends.
+            if (drag == null) Plot.Preamp = draft.Preamp;
+            Preamp.Text = draft.Preamp.ToString("0.0##", culture);
+            AutoPreamp.IsChecked = auto;
+            bool dirty = !Same(draft, source);
+            bool safe = PreviewResponse.Fits(draft);
+            int louder = dirty ? PreviewResponse.LouderBy(draft, source) : 0;
+            Louder.Text = string.Format(culture, (string)FindResource("Louder"), louder);
+            Louder.Visibility = louder > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Remember.IsEnabled = dirty && safe;
+            Recall.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
+            Recall.IsEnabled = dirty;
+            Reset.IsEnabled = draft.Preamp != 0 || draft.Bands.Any(b => b.Gain != 0);
+            SaveLabel.SetResourceReference(TextBlock.TextProperty, "Apply");
+            if (dirty && !safe)
+            {
+                Error.Text = (string)FindResource("Headroom");
+                Error.Visibility = Visibility.Visible;
+            }
+        }
         Plot.UpdateResponse();
         AutomationProperties.SetName(Plot, $"{TryFindResource("Band")} {Plot.SelectedBand}, {Frequency.Text} Hz, {Gain.Text} dB, Q {Q.Text}");
         PresetChanged?.Invoke();
@@ -93,6 +227,7 @@ public partial class BandEditor : UserControl
 
     private void Change(Marker next)
     {
+        if (source != null) next = Snap(next);
         if (next != Current)
         {
             if (drag == null) Record(Capture());
@@ -114,12 +249,14 @@ public partial class BandEditor : UserControl
 
     private void RememberClick(object sender, RoutedEventArgs e)
     {
+        if (source != null) { Submit?.Invoke(ToCurve()); return; }
         saved = Capture();
         Refresh();
     }
 
     private void RecallClick(object sender, RoutedEventArgs e)
     {
+        if (source != null) { Stage(source); return; }
         if (saved == null) return;
         Record(Capture());
         Restore(new((Marker[])saved.Markers.Clone(), saved.Index));
@@ -128,15 +265,48 @@ public partial class BandEditor : UserControl
     private void ResetClick(object sender, RoutedEventArgs e)
     {
         Record(Capture());
-        Restore(new((Marker[])Initial.Clone(), Plot.Active));
+        Restore(new(source == null ? (Marker[])Initial.Clone() :
+            Plot.Points.Select(p => p with { Db = 0 }).ToArray(), Plot.Active, Auto: source != null));
     }
 
     internal void SelectPreset(int index)
     {
-        if (index is < 0 or > 1 || index == PresetIndex) return;
+        if (index < 0 || index >= Presets.Length || index == PresetIndex) return;
         Abort();
+        if (source != null && index == 0)
+        {
+            ResetClick(this, new());
+            return;
+        }
         Record(Capture());
-        Restore(new((Marker[])(index == 0 ? Studio : Initial).Clone(), 6));
+        var points = (Marker[])Presets[index].Clone();
+        if (source != null) points = [.. points.Select(Snap)];
+        Restore(new(points, 6, Auto: source != null));
+    }
+
+    // A large jump in level stays a draft with its hint until Apply.
+    internal void ApplyPreset()
+    {
+        if (source == null || !Remember.IsEnabled) return;
+        var draft = ToCurve();
+        if (PreviewResponse.LouderBy(draft, source) <= 6) Submit?.Invoke(draft);
+    }
+
+    private void AutoToggled(object sender, RoutedEventArgs e)
+    {
+        // Refresh mirrors the draft into the box. Only a different value is a user action.
+        if (AutoPreamp.IsChecked == auto) return;
+        Record(Capture());
+        auto = !auto;
+        Refresh();
+    }
+
+    // Controls disabled until a value is valid take no focus, so commit the edited value on any outside press.
+    private void LeaveField(object sender, MouseButtonEventArgs e)
+    {
+        if (Keyboard.FocusedElement is not TextBox { IsMouseOver: false } box || !IsAncestorOf(box)) return;
+        if (Commit(box)) Plot.Focus();
+        else e.Handled = true; // Do not apply a draft that lacks the rejected value.
     }
 
     private void BeginMouse(object sender, MouseButtonEventArgs e)
@@ -149,7 +319,12 @@ public partial class BandEditor : UserControl
         }
     }
 
-    private void Toggle(object sender, RoutedEventArgs e) => Change(Current with { Enabled = !Current.Enabled });
+    private void Toggle(object sender, RoutedEventArgs e) { if (source == null) Change(Current with { Enabled = !Current.Enabled }); }
+    private void EnabledToggled(object sender, RoutedEventArgs e)
+    {
+        // Refresh mirrors the current band into the box. Only a different value is a user action.
+        if (EnabledBand.IsChecked != Current.Enabled) Toggle(sender, e);
+    }
     private void Begin(object sender, KeyboardFocusChangedEventArgs e) => ((TextBox)sender).SelectAll();
     private void Finish(object sender, KeyboardFocusChangedEventArgs e)
     {
@@ -159,8 +334,10 @@ public partial class BandEditor : UserControl
 
     private bool Commit(TextBox box)
     {
+        bool live = source != null;
         var (low, high, digits) = box == Frequency ? (20d, 20000d, 0) :
-            box == Gain ? (-6d, 6d, 1) : (0.1, 10d, 2);
+            box == Preamp ? (-96d, 0d, 8) :
+            box == Gain ? (live ? (-18d, 12d, 8) : (-6d, 6d, 1)) : (0.1, Current.Shape == Shape.Peak ? 10d : 1d, live ? 8 : 2);
         if (!double.TryParse(box.Text.Trim().Replace(',', '.'), NumberStyles.AllowLeadingSign |
             NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double value)
             || !double.IsFinite(value) || value < low || value > high)
@@ -170,7 +347,13 @@ public partial class BandEditor : UserControl
             Error.Visibility = Visibility.Visible;
             return false;
         }
-        value = Math.Round(value, digits);
+        value = live && box != Frequency ? Snap(value) : Math.Round(value, digits);
+        if (box == Preamp)
+        {
+            if (Plot.Preamp != value) { Record(Capture()); auto = false; Plot.Preamp = value; }
+            Refresh();
+            return true;
+        }
         Change(box == Frequency ? Current with { Hz = value } :
             box == Gain ? Current with { Db = value } : Current with { Q = value });
         return true;
@@ -215,7 +398,7 @@ public partial class BandEditor : UserControl
             int step = (shift ? 10 : 1) * (e.Key is Key.Up or Key.Right ? 1 : -1);
             Change(e.Key is Key.Left or Key.Right
                 ? Current with { Hz = Math.Clamp(Current.Hz + step, 20, 20000) }
-                : Current with { Db = Math.Round(Math.Clamp(Current.Db + step / 10d, -6, 6), 1) });
+                : Current with { Db = Math.Round(Math.Clamp(Current.Db + step / 10d, source == null ? -6 : -18, source == null ? 6 : 12), 1) });
         }
         else return;
         e.Handled = true;
@@ -267,7 +450,7 @@ public partial class BandEditor : UserControl
     {
         if (drag != null || Plot.Hit(e.GetPosition(Plot)) != Plot.Active) return;
         Plot.Focus();
-        Change(Current with { Q = Math.Round(Math.Clamp(Current.Q + Math.Sign(e.Delta) * .1, .1, 10), 2) });
+        Change(Current with { Q = Math.Round(Math.Clamp(Current.Q + Math.Sign(e.Delta) * .1, .1, Current.Shape == Shape.Peak ? 10 : 1), 2) });
         e.Handled = true;
     }
 }

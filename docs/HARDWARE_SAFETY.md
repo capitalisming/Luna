@@ -2,10 +2,44 @@
 
 ## Current boundary
 
-The default backend reads Windows PnP metadata only. The default app composition never opens
-a HID collection, sends an output report, requests a feature report or changes system
-audio. `ApplyAsync` rejects all settings. A USB match provides no authorization to
-send a command. The simulator has its own model and transport.
+Since 0.2.0 the desktop uses `LiveBackend`. On launch, refresh, resume and USB changes it
+sends the allowlisted queries as HID output reports: link, battery, firmware, EQ, ENC,
+indicator, prompts and gain. While connected it repeats the link and battery queries every
+8 seconds, or every 25 seconds when the window is hidden, plus one setting that could not be
+read before. Settings changed by another program appear after a manual refresh. It never changes system audio.
+
+A write needs an explicit user action, firmware 1.5.3 and a confirmed snapshot of the same
+receiver. ENC, indicator, prompts and gain are re-read first and must be unchanged. For the EQ only
+the preamp is, because reading the ten bands takes over a second. Luna replaces all of them instead,
+so a band that another program changed after the last read is overwritten, and a restore returns the
+last curve Luna confirmed. A preamp changed elsewhere stops the write.
+A lowered preamp is read back before any band is written. EQ writes also need enough preamp headroom: the peak of the whole response
+may not exceed 0 dB at 44.1, 48 or 96 kHz, with a shelf's Q read either as slope or as Q. Bands
+change one at a time, so the preamp drops first when a state in between would exceed that.
+Every write is read back and
+rolled back on a mismatch. Nothing is retried, replayed on reconnect or saved to flash.
+
+Desktop trial on 2026-12-31, one GM01 Pro, firmware 1.5.3, with the owner's consent for each
+change: full read, indicator off (confirmed by readback and by the owner), 2299 Hz band from 0
+to -1 dB and back. A separate --dsp-read then returned the original flat curve. That read made
+Luna report Busy, and it reconnected by itself.
+
+Later the same day the Games preset (ten bands, preamp -5.098 dB) was applied and the flat curve
+restored during music, both confirmed by readback. The owner heard a change. The estimated level
+also differs by about 4 dB, so this does not prove that each band acts as drawn. Not exercised
+by these trials: ENC, prompts, gain, rollback, receiver removal and sleep.
+
+Timing trial, same day and unit. A query takes about 0.1 s to answer whatever the pause before it.
+Sending several queries before reading the replies lost and reordered them, then EQ queries timed
+out until the owner restarted the headset and the receiver. Keep exactly one query outstanding.
+Eight curve writes between Games and flat with 60, 40 and 25 ms between frames read back exactly.
+One full read each with 60, 30, 15, 5 and 0 ms between sequential queries matched, repeated once.
+Luna waits 15 ms. At 25 ms the eleven frames took about 0.35 s. The final code then switched Games and flat four times:
+the last frame left after 0.57 to 0.75 s and the readback finished after 2.0 to 2.2 s. After the restart the headset still held the preset's
+band frequencies although Luna sends no save command, so the EQ survived a power cycle once.
+
+`MoondropBackend` stays passive: PnP metadata only, `ApplyAsync` rejects all settings.
+`--simulator` never opens the hardware backend.
 
 Run the optional inventory check from the repository root with a stable USB configuration.
 Use an agreed test window, leave the UI in simulator mode, and confirm the target is present
@@ -59,11 +93,11 @@ The same --access executable examined the same MI_03 Col03 collection on Windows
 | Duplex, shared, asynchronous and synchronous | 5 | 0 |
 | Original .NET exclusive open, HRESULT | 0x80070005 | 0x80070020 |
 
-[Win32 errors](https://learn.microsoft.com/windows/win32/debug/system-error-codes--0-499-) distinguish permission denial (5) from sharing violation (32). The harness was access restricted. In desktop PowerShell the exclusive mode conflicted with an existing open. These measurements do not identify its owner. No evidence required blaming Hub, closing other processes forcibly, elevating permissions or changing drivers. The selected collection was correct. A normal [shared open](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew) succeeded with asynchronous I/O. The v1 fault enum has no permission-denied member, so error 5 becomes Read with the numeric code available in diagnostics. Error 32 remains Busy.
+[Win32 errors](https://learn.microsoft.com/windows/win32/debug/system-error-codes--0-499-) distinguish permission denial (5) from sharing violation (32). The harness was access restricted. In desktop PowerShell the exclusive mode conflicted with an existing open. These measurements do not identify its owner. No evidence required blaming Hub, closing other processes forcibly, elevating permissions or changing drivers. The selected collection was correct. A normal [shared open](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew) succeeded with asynchronous I/O. Error 5 is reported as Denied. Error 32 remains Busy.
 
 ### Operational boundary
 
-One authorized operator, one receiver, Hub and other configuration tools closed. Shared read/write access is necessary because even a query uses an output report. Check a unique matching layout, container and USB parent, then revalidate the opened handle. A process gate and Windows session semaphore serialize Luna clients. They cannot exclude independent third-party clients. Flush pending input on this handle before the operation. Check report ID, operation, command, length, index and value ranges. No transaction nonce is known. A delayed identical reply cannot be excluded completely. Abort malformed or unrelated replies without resending. Each query has a two-second deadline and the operation has twelve seconds. Synchronous OS calls may outlast cancellation. Dispose the stream and handle on every exit. No automatic polling.
+One authorized operator, one receiver, Hub and other configuration tools closed. Shared read/write access is necessary because even a query uses an output report. Check a unique matching layout, container and USB parent, then revalidate the opened handle. A process gate and Windows session semaphore serialize Luna clients. They cannot exclude independent third-party clients. Flush pending input on this handle before the operation. Check report ID, operation, command, length, index and value ranges. No transaction nonce is known. A delayed identical reply cannot be excluded completely. Abort malformed or unrelated replies without resending. Each query has a two-second deadline and the operation has twelve seconds. Synchronous OS calls may outlast cancellation. Dispose the stream and handle on every exit. The desktop polls link and battery as described above.
 
 Run the hardware test DLL in standard desktop PowerShell. Do not use admin rights. Only --offline belongs in automated testing. The following are separate operator actions.
 

@@ -22,7 +22,7 @@ public readonly record struct Biquad(double B0, double B1, double B2, double A1,
         if (sampleRate is < 8000 or > 384000 || !double.IsFinite(band.Hz) ||
             band.Hz < 1 || band.Hz > sampleRate / 2d - 1 || !double.IsFinite(band.GainDb) || Abs(band.GainDb) > 48 ||
             (!shelf && band.Type != FilterType.Peak && band.GainDb != 0) ||
-            (shelf ? band.Q != null || band.ShelfSlope is not (> 0.001 and <= 1)
+            (shelf ? band.Q != null || band.ShelfSlope is not (> 0.001 and <= 2)
                    : band.ShelfSlope != null || band.Q is not (>= 0.01 and <= 100)))
             throw new ArgumentOutOfRangeException(nameof(band));
 
@@ -50,6 +50,8 @@ public readonly record struct Biquad(double B0, double B1, double B2, double A1,
         };
         return band.Enabled ? filter : new(1, 0, 0, 0, 0);
     }
+
+    internal double Db(double hz, int sampleRate) => Db(Complex.FromPolarCoordinates(1, -2 * PI * hz / sampleRate));
 
     internal double Db(Complex z)
     {

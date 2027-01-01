@@ -1,0 +1,29 @@
+using System.Collections.Immutable;
+
+namespace Luna.Core;
+
+public enum Shape { LowShelf = 1, Peak, HighShelf }
+public readonly record struct Filter(Shape Shape, int Hertz, double Quality, double Gain);
+public sealed record Curve(ImmutableArray<Filter> Bands, double Preamp);
+public enum OutputGain { High, Mid, Low }
+public sealed record Voice(bool Enabled, byte Level, byte VoiceId);
+public sealed record AudioLevel(float Scalar, bool Muted);
+public sealed record Sound(string? Firmware, Curve? Eq, bool? Enc, bool? Led, Voice? Prompts, OutputGain? Gain,
+    AudioLevel? Playback = null, AudioLevel? Microphone = null)
+{
+    public bool Editable => Firmware == "1.5.3";
+}
+public abstract record Change(Sound Expected);
+public sealed record SetCurve(Sound Source, Curve Value) : Change(Source);
+public sealed record SetEnc(Sound Source, bool Value) : Change(Source);
+public sealed record SetLed(Sound Source, bool Value) : Change(Source);
+public sealed record SetVoice(Sound Source, bool Value) : Change(Source);
+public sealed record SetGain(Sound Source, OutputGain Value) : Change(Source);
+
+public interface ISoundBackend : IDeviceBackend { }
+
+public interface ISoundSession : IDeviceSession
+{
+    Task<Reading> CheckLinkAsync(CancellationToken token);
+    Task<Reading> SubmitAsync(Change change, CancellationToken token);
+}

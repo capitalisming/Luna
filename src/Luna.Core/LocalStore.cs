@@ -34,7 +34,7 @@ public sealed class LocalStore(string directory)
                     var profiles = (data.Profiles ?? []).Where(Valid).DistinctBy(x => x.Id).Take(128).ToArray();
                     return new(new(settings with
                     {
-                        Language = settings.Language is "ru" or "en" ? settings.Language : language,
+                        Language = Preferences.Languages.Contains(settings.Language) ? settings.Language : language,
                         Theme = Enum.IsDefined(settings.Theme) ? settings.Theme : Theme.System
                     }, profiles, data.Schema == 1 ? null : data.Window), damaged || path != file, false);
                 }
@@ -62,7 +62,7 @@ public sealed class LocalStore(string directory)
         {
             if (readOnly) throw new IOException("Read-only settings");
             if (data.Schema != 2 || data.Profiles.Length > 128 || !data.Profiles.All(Valid) ||
-                data.Settings.Language is not ("ru" or "en") || !Enum.IsDefined(data.Settings.Theme))
+                !Preferences.Languages.Contains(data.Settings.Language) || !Enum.IsDefined(data.Settings.Theme))
                 throw new InvalidDataException();
             Directory.CreateDirectory(directory);
             await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None,

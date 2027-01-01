@@ -1,9 +1,9 @@
 # Luna 月音 · Desktop UI
 
-Run the WPF application with --simulator for the Studio demonstration. Normal
-startup is passive inventory with an offline Flat preview. Neither edits hardware.
-The header distinguishes demo from preview and only shows fresh linked battery
-readings. Device details and the mode switch live under Settings. The scenario
+Run the WPF application with --simulator for the Studio demonstration. It never
+edits hardware. Normal startup reads the headset and shows its confirmed curve.
+Without a readable curve the page explains why instead of showing a preview. The
+header marks the demo and only shows fresh linked battery readings. Device details and the mode switch live under Settings. The scenario
 expander is enabled only in the UI test harness.
 
 ## Interaction
@@ -19,7 +19,21 @@ Reset returns to Flat. Undo and redo cover up to 64 changes, including preset
 changes. A drag records one entry. Save keeps one snapshot in memory. Restore
 appears when that snapshot differs from the current state. Mode changes and
 exit clear the snapshot. Existing local profiles store only a simulator level.
-No automatic application, microphone commands or volume writes.
+No automatic application or volume writes.
+
+On the device, picking a preset from the open list applies it at once. The wheel and arrow keys on
+the closed list only stage a draft, and so does a preset that would be more than 6 dB louder.
+Apply sends the whole draft and shows the confirmed result. An equal
+readback or a short link loss keeps the draft, a different device curve replaces it.
+Auto keeps the preamp 1 dB below the highest peak of the curve (less for tiny boosts). It is on
+for presets and Reset, and for a loaded curve whose preamp already matches. Typing a preamp turns
+it off. During a drag the plot shifts only after release. A hint shows how many dB louder the
+draft is than the current curve: K-weighted pink noise, an estimate, not a measurement. Switches show the confirmed value
+until a readback changes it. High gain asks for confirmation. Profiles open and save
+EQ files. Opening one only stages a draft.
+
+When Windows shows the headset on a USB cable instead of the receiver, Luna says so and asks to
+switch to the dongle. Cable and dongle at the same time has not been tested.
 
 ## Rendering
 
@@ -29,7 +43,10 @@ Q 0.1–10. These are preview limits. The line samples the cascade on a log grid
 including all marker frequencies. Each dot tracks the total response. Its label
 and numeric strip report its own filter gain. Dragging subtracts the response
 of the remaining filters. The display range expands to fit overlapping peaks.
-The Studio preset is an original demonstration, not a measurement or factory EQ.
+Presets are No EQ, Music, Games, Movies and Voice. They are starting points based on published
+reviews, not measurements or factory EQ, and have not been judged by ear. On the device a curve
+without gain or preamp counts as No EQ at any frequencies.
+Languages are English, Russian and Simplified Chinese. A native speaker has not reviewed the latter.
 
 WindowMaterial uses WindowChrome and DWM system backdrop type 3 on Windows 11
 build 22621 and later. A translucent tint keeps the plot legible. The dashboard

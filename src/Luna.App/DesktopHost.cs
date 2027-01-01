@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using Luna.Core;
+using Luna.Devices.Moondrop;
 using Luna.Simulator;
 using Microsoft.Win32;
 
@@ -19,7 +20,12 @@ internal sealed class DesktopHost : IDashboardHost
     private SimulatedDevice? simulator;
     private readonly Window window;
     private DeviceController controller;
+    private readonly DispatcherTimer monitor = new(DispatcherPriority.Background);
     private bool switching;
+    private int retries;
+    private bool writing;
+    private Task checking = Task.CompletedTask;
+    private DeviceState? lastLogged;
     private LocalData data;
     private bool closing, suspended;
     public event Action? Changed;
@@ -44,7 +50,101 @@ internal sealed class DesktopHost : IDashboardHost
         simulator = backend as SimulatedDevice;
         controller = new DeviceController(backend);
         controller.Changed += OnState;
+        monitor.Tick += MonitorTick;
         UpdateAppearance();
+    }
+
+    private async void MonitorTick(object? sender, EventArgs e)
+    {
+        monitor.Stop();
+        if (IsSimulator || closing || suspended || switching || writing) return;
+        if (State.Status == Connection.Connected) await CheckAsync();
+        else { retries++; await controller.RefreshAsync(); }
+    }
+
+    // The controller ignores a second check. Keep the task that a submit has to wait for.
+    private Task CheckAsync() => checking = checking.IsCompleted ? controller.CheckAsync() : checking;
+
+    private void Schedule()
+    {
+        monitor.Stop();
+        if (IsSimulator || closing || suspended || switching || writing) return;
+        if (State.Status == Connection.Connected)
+        {
+            retries = 0;
+            monitor.Interval = TimeSpan.FromSeconds(window.IsVisible ? 8 : 25);
+        }
+        else if (State.Error is Fault.LinkLost or Fault.Busy or Fault.Timeout or Fault.Read or Fault.Removed ||
+            (State.Status == Connection.Disconnected && retries < 3))
+            monitor.Interval = TimeSpan.FromSeconds(retries < 4 ? 3 : 15);
+        else return;
+        monitor.Start();
+    }
+
+    /// <summary>Any USB device can raise this. A check detects removal without dropping a live session.</summary>
+    public Task DevicesChangedAsync()
+    {
+        // A write verifies the receiver itself. Interrupting it would hide its result.
+        if (IsSimulator || closing || suspended || switching || writing) return Task.CompletedTask;
+        // The user has to see how a failed change ended. Only an explicit refresh clears it.
+        if (State.Error is Fault.Uncertain or Fault.Restored or Fault.Invalid) return Task.CompletedTask;
+        if (State.Status != Connection.Connected) return RefreshAsync();
+        monitor.Stop();
+        return CheckAsync();
+    }
+
+    public async Task SubmitAsync(Change change)
+    {
+        if (IsSimulator || switching || writing || suspended || closing)
+            throw new DeviceException(Fault.Busy);
+        monitor.Stop();
+        writing = true;
+        try
+        {
+            // A link check in progress would reject the change as busy.
+            await checking;
+            // The check may have published newer readings, such as the Windows volume.
+            if (State.Confirmed?.Sound is { } now && SameSetting(change, now)) change = change with { Expected = now };
+            await controller.SubmitAsync(change);
+        }
+        finally
+        {
+            writing = false;
+            Notify();
+            Schedule();
+            // Sleep cancels a write. Resume may have arrived while it was still finishing.
+            if (!suspended && State.Status == Connection.Suspended) _ = RefreshAsync();
+        }
+    }
+
+    private static bool SameSetting(Change change, Sound now)
+    {
+        var expected = change.Expected;
+        return expected.Firmware == now.Firmware && change switch
+        {
+            SetCurve => expected.Eq == now.Eq,
+            SetEnc => expected.Enc == now.Enc,
+            SetLed => expected.Led == now.Led,
+            SetVoice => expected.Prompts == now.Prompts,
+            SetGain => expected.Gain == now.Gain,
+            _ => false
+        };
+    }
+
+    public async Task<Curve?> ImportCurveAsync()
+    {
+        var dialog = new OpenFileDialog { DefaultExt = ".json", Filter = "Luna EQ|*.json" };
+        if (dialog.ShowDialog(window) != true) return null;
+        if (new FileInfo(dialog.FileName).Length > 65536) throw new DeviceException(Fault.Invalid);
+        return SoundProfiles.Import(await File.ReadAllTextAsync(dialog.FileName));
+    }
+
+    public async Task ExportCurveAsync(Curve curve)
+    {
+        var dialog = new SaveFileDialog { FileName = "GM01 Pro EQ", DefaultExt = ".json", Filter = "Luna EQ|*.json" };
+        if (dialog.ShowDialog(window) != true) return;
+        string name = Path.GetFileNameWithoutExtension(dialog.FileName);
+        await File.WriteAllTextAsync(dialog.FileName, SoundProfiles.Export(name.Length > 80 ? name[..80] : name, curve));
     }
 
     public event Action? AppearanceChanged;
@@ -52,7 +152,7 @@ internal sealed class DesktopHost : IDashboardHost
     public void UpdateAppearance()
     {
         log.Verbose = Settings.Diagnostics;
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(Settings.Language == "ru" ? "ru-RU" : "en-US");
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(Settings.Language switch { "ru" => "ru-RU", "zh" => "zh-CN", _ => "en-US" });
         CultureInfo.CurrentUICulture = CultureInfo.CurrentCulture;
         Dark = SystemParameters.HighContrast ? SystemColors.WindowColor.R < 128 :
             Settings.Theme == Theme.Dark || (Settings.Theme == Theme.System && SystemDark());
@@ -84,8 +184,14 @@ internal sealed class DesktopHost : IDashboardHost
     private void OnState()
     {
         var state = State;
-        log.Record($"{state.Status} {state.Error}", state.Status is Connection.Connecting or Connection.Discovering);
-        window.Dispatcher.InvokeAsync(Notify, DispatcherPriority.Normal);
+        window.Dispatcher.InvokeAsync(() =>
+        {
+            if (lastLogged?.Status != state.Status || lastLogged.Error != state.Error)
+                log.Record($"{state.Status} {state.Error}", state.Status is Connection.Connecting or Connection.Discovering);
+            lastLogged = state;
+            Notify();
+            Schedule();
+        }, DispatcherPriority.Normal);
     }
 
     public void Notify()
@@ -97,7 +203,8 @@ internal sealed class DesktopHost : IDashboardHost
 
     public async Task SwitchModeAsync()
     {
-        if (switching || closing || suspended) return;
+        if (switching || closing || suspended || writing) return;
+        monitor.Stop();
         switching = true;
         try
         {
@@ -105,7 +212,7 @@ internal sealed class DesktopHost : IDashboardHost
             await controller.DisposeAsync();
             if (closing) return;
             simulator = IsSimulator ? null : new SimulatedDevice();
-            IDeviceBackend backend = simulator is null ? new Luna.Devices.Moondrop.MoondropBackend() : simulator;
+            IDeviceBackend backend = simulator is null ? new LiveBackend() : simulator;
             controller = new DeviceController(backend);
             controller.Changed += OnState;
             log.Record(IsSimulator ? "Simulator" : "Inventory");
@@ -116,14 +223,21 @@ internal sealed class DesktopHost : IDashboardHost
             if (!closing && !suspended && controller.State.Status == Connection.Suspended)
                 await controller.RefreshAsync();
         }
-        finally { switching = false; Notify(); }
+        finally { switching = false; Notify(); Schedule(); }
     }
 
-    public Task RefreshAsync() => switching || suspended || closing ? Task.CompletedTask : controller.RefreshAsync();
+    public Task RefreshAsync()
+    {
+        if (switching || suspended || closing || writing) return Task.CompletedTask;
+        retries = 0;
+        monitor.Stop();
+        return controller.RefreshAsync();
+    }
 
     public Task PowerAsync(bool sleep)
     {
         if (closing) return Task.CompletedTask;
+        monitor.Stop();
         suspended = sleep;
         if (switching) return Task.CompletedTask;
         log.Record(sleep ? "Suspend" : "Resume");
@@ -139,7 +253,8 @@ internal sealed class DesktopHost : IDashboardHost
 
     public async Task ApplyAsync(int level)
     {
-        if (switching || closing || suspended) return;
+        if (switching || closing || suspended || writing) return;
+        monitor.Stop();
         try { await controller.ApplyAsync(new(level)); }
         catch (DeviceException e) { log.Record(e.Fault.ToString()); Notify(); }
     }
@@ -164,7 +279,7 @@ internal sealed class DesktopHost : IDashboardHost
 
     public Task ConfigureAsync(Preferences settings)
     {
-        if (closing || settings.Language is not ("ru" or "en") || !Enum.IsDefined(settings.Theme)) return Task.CompletedTask;
+        if (closing || !Preferences.Languages.Contains(settings.Language) || !Enum.IsDefined(settings.Theme)) return Task.CompletedTask;
         data = data with { Settings = settings };
         UpdateAppearance();
         return PersistAsync();
@@ -197,6 +312,8 @@ internal sealed class DesktopHost : IDashboardHost
     {
         if (closing) return;
         closing = true;
+        monitor.Stop();
+        monitor.Tick -= MonitorTick;
         controller.Changed -= OnState;
         data = data with { Window = placement ?? data.Window };
         await Task.WhenAll(controller.DisposeAsync().AsTask(), PersistAsync());

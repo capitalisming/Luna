@@ -9,6 +9,8 @@ internal static class BatteryProbe
 
     internal static int Select(IReadOnlyList<Layout> descriptors)
     {
+        // On a USB cable the headset itself appears under the same IDs with a single collection.
+        if (descriptors.Count == 1) throw new DeviceException(Fault.Wired);
         var matches = Enumerable.Range(0, descriptors.Count).Where(i => descriptors[i] == Allowed).ToArray();
         if (matches.Length > 1) throw new DeviceException(Fault.Multiple);
         if (matches.Length != 1 || descriptors.Count != 4) throw new DeviceException(Fault.Unsupported);

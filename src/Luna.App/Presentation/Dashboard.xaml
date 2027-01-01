@@ -3,14 +3,25 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:Luna.App.Presentation"
     Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}"
-    FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" UseLayoutRounding="True">
+    FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True">
   <UserControl.Resources>
     <ResourceDictionary>
     <ResourceDictionary.MergedDictionaries>
       <ResourceDictionary Source="Brand.xaml"/>
       <ResourceDictionary Source="Controls.xaml"/>
     </ResourceDictionary.MergedDictionaries>
+    <!-- WPF shows this for keyboard navigation only, never after a mouse click. -->
+    <Style x:Key="NavFocus" TargetType="Control">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Control">
+            <Border CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource Muted}" SnapsToDevicePixels="True"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="Nav" TargetType="RadioButton">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource NavFocus}"/>
       <Setter Property="Padding" Value="22,13"/>
       <Setter Property="FontSize" Value="17"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -22,7 +33,7 @@
                 <ContentPresenter TextElement.Foreground="{DynamicResource Muted}" x:Name="Label"/>
               </Border>
               <Border x:Name="Line" Background="{DynamicResource Accent}" Width="6" Height="6"
-                      VerticalAlignment="Bottom" CornerRadius="3" Visibility="Hidden"/>
+                      VerticalAlignment="Bottom" Margin="0,0,0,4" CornerRadius="3" Visibility="Hidden"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
@@ -30,10 +41,6 @@
                 <Setter TargetName="Label" Property="TextElement.Foreground" Value="{DynamicResource Ink}"/>
                 <Setter TargetName="Label" Property="TextElement.FontWeight" Value="Normal"/>
                 <Setter TargetName="Line" Property="Visibility" Value="Visible"/>
-              </Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                <Setter TargetName="Surface" Property="BorderThickness" Value="1"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -71,7 +78,7 @@
         <Border x:Name="Badge" VerticalAlignment="Center" ToolTip="{DynamicResource DemoNote}">
           <TextBlock x:Name="BadgeText" Text="{DynamicResource Simulation}" Foreground="{DynamicResource Muted}" FontSize="12"/>
         </Border>
-        <RadioButton x:Name="SettingsTab" GroupName="Views" ToolTip="{DynamicResource Settings}" AutomationProperties.Name="{DynamicResource Settings}" Padding="13,12,5,12" Style="{StaticResource Nav}" Checked="Navigate">
+        <RadioButton x:Name="SettingsTab" GroupName="Views" ToolTip="{DynamicResource Settings}" AutomationProperties.Name="{DynamicResource Settings}" Padding="13,12" Margin="0,0,-8,0" Style="{StaticResource Nav}" Checked="Navigate">
           <TextBlock Foreground="{DynamicResource Muted}" FontFamily="Segoe Fluent Icons" Text="&#xE713;" FontSize="17"/>
         </RadioButton>
       </StackPanel>
@@ -83,7 +90,7 @@
         <StackPanel x:Name="DevicePage">
           <DockPanel Margin="5,4,0,0">
             <ComboBox x:Name="ToneBox" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="18"
-                      AutomationProperties.Name="{DynamicResource Tone}" SelectionChanged="ToneChanged"/>
+                      AutomationProperties.Name="{DynamicResource Tone}" DropDownOpened="ToneOpened" DropDownClosed="ToneClosed" SelectionChanged="ToneChanged"/>
             <TextBlock Text="{DynamicResource Model}" FontSize="30" FontWeight="Light" VerticalAlignment="Center" Margin="0,0,25,0"/>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <Ellipse x:Name="Signal" Width="5" Height="5" Margin="0,0,7,0"/>
@@ -97,6 +104,11 @@
               </StackPanel>
             </StackPanel>
           </DockPanel>
+          <StackPanel x:Name="UnavailablePanel" Margin="0,78,0,50" HorizontalAlignment="Center" MaxWidth="500">
+            <TextBlock x:Name="UnavailableText" TextWrapping="Wrap" TextAlignment="Center" FontSize="18" FontWeight="Light"/>
+            <TextBlock x:Name="UnavailableHelp" TextAlignment="Center" Style="{StaticResource Hint}"/>
+            <Button x:Name="Retry" Click="RefreshClicked" HorizontalAlignment="Center" Content="{DynamicResource Refresh}" Margin="0,16,0,0"/>
+          </StackPanel>
           <local:BandEditor x:Name="Editor" Margin="0,26,0,0"/>
           <Expander x:Name="Simulated" Header="{DynamicResource SimTools}" Margin="0,17,0,0">
             <StackPanel Margin="0,8,0,0">
@@ -126,12 +138,22 @@
           </StackPanel>
           </Expander>
         </StackPanel>
-        <StackPanel x:Name="MicPage">
+        <StackPanel x:Name="MicPage" MaxWidth="680">
           <TextBlock Text="{DynamicResource Mic}" Style="{StaticResource Heading}"/>
-          <TextBlock Text="{DynamicResource MicHelp}" Style="{StaticResource Hint}"/>
+          <TextBlock x:Name="MicInfo" Style="{StaticResource Hint}"/>
+          <Border Style="{StaticResource Box}"><CheckBox x:Name="Enc" Content="{DynamicResource EncLabel}" Checked="ControlToggled" Unchecked="ControlToggled"/></Border>
+          <TextBlock x:Name="MicLevel" Style="{StaticResource Hint}"/>
         </StackPanel>
         <StackPanel x:Name="ProfilesPage" MaxWidth="680">
           <TextBlock Text="{DynamicResource Profiles}" Style="{StaticResource Heading}"/>
+          <StackPanel x:Name="JsonProfiles">
+            <TextBlock Text="{DynamicResource ProfileNote}" Style="{StaticResource Hint}"/>
+            <WrapPanel Margin="0,16,0,0">
+              <Button x:Name="ImportEq" Content="{DynamicResource ImportEqText}" Click="ProfileFile"/>
+              <Button x:Name="ExportEq" Content="{DynamicResource ExportEqText}" Click="ProfileFile"/>
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel x:Name="DemoProfiles">
           <TextBlock Text="{DynamicResource ProfileHelp}" Style="{StaticResource Hint}"/>
           <Border Style="{StaticResource Box}" Margin="0,18,0,12">
             <StackPanel>
@@ -161,6 +183,7 @@
           </Border>
           <TextBlock x:Name="NoProfiles" Text="{DynamicResource Empty}" Style="{StaticResource Hint}"/>
           <StackPanel x:Name="SavedProfiles"/>
+          </StackPanel>
         </StackPanel>
         <StackPanel x:Name="SettingsPage" MaxWidth="680">
           <TextBlock Text="{DynamicResource Settings}" Style="{StaticResource Heading}" Margin="0,0,0,18"/>
@@ -177,12 +200,12 @@
             </DockPanel>
           </Border>
           <Border Style="{StaticResource Box}">
-            <CheckBox x:Name="TrayOption" Content="{DynamicResource Tray}" Click="SettingsChanged"/>
+            <CheckBox x:Name="TrayOption" Content="{DynamicResource Tray}" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
           </Border>
           <Border Style="{StaticResource Box}">
             <DockPanel>
               <Button Content="{DynamicResource Export}" DockPanel.Dock="Right" Click="ExportClicked"/>
-              <CheckBox x:Name="Logging" VerticalAlignment="Center" Content="{DynamicResource Diagnostics}" Click="SettingsChanged"/>
+              <CheckBox x:Name="Logging" VerticalAlignment="Center" Content="{DynamicResource Diagnostics}" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
             </DockPanel>
           </Border>
           <DockPanel x:Name="DeviceBar" Margin="0,19,0,14">
@@ -195,6 +218,17 @@
             <TextBlock x:Name="DeviceSection" Style="{StaticResource Heading}"/>
           </DockPanel>
           <StackPanel x:Name="Physical">
+            <TextBlock x:Name="Firmware" Style="{StaticResource Hint}"/>
+            <TextBlock x:Name="Playback" Style="{StaticResource Hint}"/>
+            <Border Style="{StaticResource Box}"><CheckBox x:Name="Indicator" Content="{DynamicResource IndicatorLabel}" Checked="ControlToggled" Unchecked="ControlToggled"/></Border>
+            <Border Style="{StaticResource Box}"><CheckBox x:Name="Prompts" Content="{DynamicResource PromptsLabel}" Checked="ControlToggled" Unchecked="ControlToggled"/></Border>
+            <Border Style="{StaticResource Box}">
+              <DockPanel>
+                <ComboBox x:Name="Output" DockPanel.Dock="Right" SelectionChanged="OutputChanged" AutomationProperties.Name="{DynamicResource GainLabel}"/>
+                <TextBlock Text="{DynamicResource GainLabel}" VerticalAlignment="Center"/>
+              </DockPanel>
+            </Border>
+            <TextBlock Text="{DynamicResource NoiseUnknown}" Style="{StaticResource Hint}"/>
             <Border Style="{StaticResource Box}">
               <StackPanel>
                 <TextBlock x:Name="ReceiverTitle" FontWeight="SemiBold"/>
