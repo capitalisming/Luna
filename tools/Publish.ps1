@@ -31,15 +31,13 @@ try {
         if (!$notices) { throw "No license for $pack" }
         foreach ($notice in $notices) { Copy-Item $notice.FullName "$dest/$pack-$($notice.Name)" }
     }
-    # Notices for WPF and Windows Forms and the terms of the native files come with the SDK.
-    $sdk = Split-Path (Get-Command dotnet).Source
-    Copy-Item "$sdk/LICENSE.txt" "$dest/Microsoft.NET-Library-LICENSE.txt"
-    Copy-Item "$sdk/sdk/$(dotnet --version)/Sdks/Microsoft.NET.Sdk.WindowsDesktop/THIRD-PARTY-NOTICES.TXT" "$dest/Microsoft.WindowsDesktop.App-THIRD-PARTY-NOTICES.txt"
+    # The runtime packs lack the notices for WPF and Windows Forms and the terms of the native files.
+    Copy-Item licenses $dest -Recurse
     # The package has no docs folder, so links in its texts lead to the same version on GitHub.
     $site = 'https://github.com/capitalisming/Luna'
-    foreach ($doc in git ls-files LICENSE README.md README.ru.md CHANGELOG.md THIRD-PARTY-NOTICES.md) {
+    foreach ($doc in 'LICENSE', 'README.md', 'README.ru.md', 'CHANGELOG.md', 'THIRD-PARTY-NOTICES.md') {
         $text = [IO.File]::ReadAllText("$PWD/$doc")
-        $text = $text -replace '\]\((?!https?:|#)', "]($site/blob/v$version/" -replace 'src="(?!https?:)', "src=`"$site/raw/v$version/"
+        $text = $text -replace '\]\((?!https?:|#|LICENSE|licenses/)', "]($site/blob/v$version/" -replace 'src="(?!https?:)', "src=`"$site/raw/v$version/"
         [IO.File]::WriteAllText("$dest/$doc", $text)
     }
     # CreateFromDirectory writes backslashes into the archive on Windows PowerShell 5.1.

@@ -10,6 +10,7 @@
 - A transparency setting and short transitions that follow the Windows animation setting.
 
 ### Changed
+- Luna is under the MIT license.
 - Luna reads the EQ again before it writes. A curve set by another program is replaced only after Apply.
 - The preamp rises only after all bands were read back. A switch to a louder curve takes about a second longer to reach its level.
 - Questions, tool tips, scroll bars and menus have Luna's own look.

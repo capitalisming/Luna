@@ -77,7 +77,7 @@ What was and was not tried on a real headset is listed in [hardware safety](docs
 ## Known limits
 
 - One headset and one firmware version have been tried so far.
-- Presets are starting points based on published reviews, not measurements.
+- Presets are starting points, not measurements. [Provenance](docs/PROVENANCE.md) explains each one.
 - Firmware updates, prompt volume and low output gain still need [MOONDROP Hub](docs/HUB_COMPARISON.md).
 - Use one Windows user session at a time.
 - A native speaker has not reviewed the Chinese texts yet.
@@ -94,4 +94,6 @@ dotnet run --project src/Luna.App -c Release -- --simulator
 The simulator needs no headset. More in [building](docs/BUILDING.md), [architecture](docs/ARCHITECTURE.md)
 and [contributing](CONTRIBUTING.md). Found a bug or have another device? [Open an issue](https://github.com/capitalisming/Luna/issues/new/choose).
 
-Third-party components of the package are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+## License
+
+[MIT](LICENSE). The package also contains Microsoft files under other terms, see [third-party notices](THIRD-PARTY-NOTICES.md).

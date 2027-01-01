@@ -46,7 +46,7 @@ Use the simulator for UI work. Check every language and both the light and dark 
 - I/O takes a `CancellationToken`. Nothing blocks the UI thread, and queues are bounded.
 - Do not hide faults in empty catches. Report device errors as `DeviceException` with a `Fault`.
 - Prefer the .NET base library to a new package.
-- `Luna.Core` has no platform dependencies. The simulator and the MOONDROP backend reference only Core. Presentation uses only `IDashboardHost`, Core and WPF.
+- `Luna.Core` has no platform dependencies. The simulator and the MOONDROP backend reference only Core. Presentation uses only `IDashboardHost`, Core, WPF, `Autostart` and `WindowMaterial`.
 - Unknown, unsupported, pending and stale are different states. Only a current readback over a live link confirms a setting.
 - No telemetry, online features or administrator rights.
 
@@ -64,6 +64,8 @@ Use the simulator for UI work. Check every language and both the light and dark 
 Never put serial numbers, device paths, instance IDs or raw packets in issues, pull requests, logs or test fixtures. Model, firmware version and VID:PID are fine.
 
 ## Pull requests
+
+Contributions are accepted under the [MIT license](LICENSE) of this project. Do not copy code from projects under other terms.
 
 Keep each pull request to one change. Say what you ran, what you did not, and whether real hardware was involved, with its model and firmware. A passing build or simulator run is not evidence that a device works.
 

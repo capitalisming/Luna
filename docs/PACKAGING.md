@@ -12,10 +12,9 @@ For Windows x64, run `./tools/Publish.ps1` in PowerShell from a checkout without
 
 ReadyToRun is on: in five paired simulator starts the median time to ready fell from 560 to 512 ms for 1 MiB more on disk. That was one manual comparison on the development PC. Native AOT, single-file extraction and trimming are disabled pending compatibility and cost tests. No updater. GitHub Releases would host signed assets, notices, checksums and limitations after owner approval.
 
-## License decision for the owner
+## License
 
-[MIT](https://choosealicense.com/licenses/mit/) is a short permissive choice with notice retention.
-[Apache-2.0](https://choosealicense.com/licenses/apache-2.0/) adds express patent terms and change notice requirements.
-[GPL-3.0](https://choosealicense.com/licenses/gpl-3.0/) requires corresponding source and reciprocal terms when distributing covered derivative works. Choose before public release. No license was applied to Luna.
+Luna is under the [MIT license](../LICENSE). The script adds it to the package with the [third-party notices](../THIRD-PARTY-NOTICES.md)
+and the texts in `licenses`, which come from .NET 11.0.1. Compare them after a runtime update.
 
 [Microsoft deployment overview](https://learn.microsoft.com/dotnet/core/deploying/)

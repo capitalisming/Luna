@@ -8,5 +8,6 @@
     <!-- Keep the local user path out of published binaries. -->
     <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
     <Version>0.3.0</Version>
+    <Copyright>Copyright (c) 2026 capitalisming</Copyright>
   </PropertyGroup>
 </Project>

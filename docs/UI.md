@@ -44,8 +44,8 @@ Q 0.1–10. These are preview limits. The line samples the cascade on a log grid
 including all marker frequencies. Each dot tracks the total response. Its label
 and numeric strip report its own filter gain. Dragging subtracts the response
 of the remaining filters. The display range expands to fit overlapping peaks.
-Presets are No EQ, Music, Games, Movies and Voice. They are starting points based on published
-reviews, not measurements or factory EQ, and have not been judged by ear. On the device a curve
+Presets are No EQ, Music, Games, Movies and Voice. They are starting points, mostly from a published
+review, not measurements or factory EQ, and have not been judged by ear. See [provenance](PROVENANCE.md). On the device a curve
 without gain or preamp counts as No EQ at any frequencies.
 Languages are English, Russian and Simplified Chinese. A native speaker has not reviewed the latter.
 

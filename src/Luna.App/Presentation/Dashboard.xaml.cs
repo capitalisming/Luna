@@ -14,11 +14,6 @@ using Luna.Core;
 
 namespace Luna.App.Presentation;
 
-public partial class Headset : Viewbox
-{
-    public Headset() => InitializeComponent();
-}
-
 public partial class Dashboard : UserControl
 {
     private readonly IDashboardHost host;
