@@ -204,6 +204,10 @@ try {
     }
     if (!$app.HasExited) { $app.Kill(); $null = $app.WaitForExit(10000) }
 
+    # A fresh Windows runner may not have a per-user Run key yet.
+    # Open or create the key without replacing any existing startup entries.
+    $startupKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($run.Substring(6))
+    $startupKey.Dispose()
     New-ItemProperty $run -Name Luna -Value $own -PropertyType String -Force | Out-Null
     $settings = Get-Settings
     $code = Uninstall
