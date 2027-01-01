@@ -18,7 +18,7 @@ internal static class DeviceManagerChecks
         public TaskCompletionSource? ReadGate, SubmitGate, CheckGate;
         public readonly TaskCompletionSource Submitted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool IgnoresCancellation, Nonsense;
-        public int Opens, Open, Reads;
+        public int Opens, Open, Reads, Checks;
         public readonly List<Change> Changes = [];
     }
 
@@ -63,6 +63,7 @@ internal static class DeviceManagerChecks
         // Like a system call that cannot be interrupted.
         public async Task<Reading> CheckLinkAsync(CancellationToken token)
         {
+            Interlocked.Increment(ref unit.Checks);
             if (unit.CheckGate != null) await unit.CheckGate.Task;
             return Now();
         }
@@ -352,6 +353,8 @@ internal static class DeviceManagerChecks
                 Unit a = new("a") { CheckGate = new(TaskCreationOptions.RunContinuationsAsynchronously) }, b = new("b");
                 await using var manager = await StartAsync(new(a, b));
                 var check = Of(manager, "a").CheckAsync();
+                // Removed any earlier, the check is cancelled before it uses the session.
+                await Until(() => a.Checks == 1, "checking");
                 for (int i = 0; i < times; i++)
                 {
                     a.Attached = false;
@@ -364,7 +367,7 @@ internal static class DeviceManagerChecks
                 var (opens, open) = (a.Opens, a.Open);
                 a.CheckGate.SetResult();
                 await check;
-                Require(opens == 1 && open == 1 && Connected(Of(manager, "b")), $"{open} sessions open at once");
+                Require(opens == 1 && open == 1 && Connected(Of(manager, "b")), $"{opens} opened, {open} open at once");
                 await Until(() => Connected(Of(manager, "a")), "connected again");
                 Require(a is { Opens: 2, Open: 1 }, $"{a.Opens} opened, {a.Open} open");
             });
