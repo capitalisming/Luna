@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Windows.Automation;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -16,14 +17,24 @@ public partial class BandEditor : UserControl
     private readonly List<Snapshot> undo = [], redo = [];
     private Snapshot? drag, saved;
     private Vector offset;
-    private bool updating;
+    private static readonly Marker[] Studio = [new(26, 1.6, .65), new(55, 1.8, .75),
+        new(110, .3), new(230, -1.1, .8), new(460, .2), new(930, .55),
+        new(2000, 2.5, 1.4), new(4100, .7), new(8800, .2), new(16500)];
+    internal event Action? PresetChanged;
+    internal int PresetIndex => Studio.SequenceEqual(Plot.Points) ? 0 : Initial.SequenceEqual(Plot.Points) ? 1 : 2;
+    private bool inDemo;
     private Marker Current => Plot.Points[Plot.Active];
     private Snapshot Capture() => new((Marker[])Plot.Points.Clone(), Plot.Active);
 
     public BandEditor()
     {
         InitializeComponent();
-        Selector.ItemsSource = Enumerable.Range(1, Initial.Length);
+        SizeChanged += (_, _) =>
+        {
+            bool narrow = ActualWidth < 710;
+            Grid.SetRow(Tools, narrow ? 1 : 0);
+            Grid.SetRow(Actions, narrow ? 1 : 0);
+        };
         Restore(new((Marker[])Initial.Clone(), 6));
         IsEnabledChanged += (_, _) => { if (!IsEnabled) Abort(); };
         IsVisibleChanged += (_, _) => { if (!IsVisible) Abort(); };
@@ -33,13 +44,14 @@ public partial class BandEditor : UserControl
 
     internal void Sync(bool simulation, bool translated)
     {
-        if (!simulation && (Plot.Active != 6 || saved != null || undo.Count + redo.Count > 0 || drag != null))
+        if (simulation != inDemo)
         {
+            inDemo = simulation;
             Abort();
             saved = null;
             undo.Clear();
             redo.Clear();
-            Restore(new((Marker[])Initial.Clone(), 6));
+            Restore(new((Marker[])(simulation ? Studio : Initial).Clone(), 6));
         }
         else if (translated) Refresh();
     }
@@ -53,9 +65,6 @@ public partial class BandEditor : UserControl
 
     private void Refresh()
     {
-        updating = true;
-        Selector.SelectedIndex = Plot.Active;
-        updating = false;
         var culture = Language.GetEquivalentCulture();
         Frequency.Text = Current.Hz.ToString("0", culture);
         Gain.Text = Current.Db.ToString("+0.0;-0.0;0.0", culture);
@@ -63,11 +72,16 @@ public partial class BandEditor : UserControl
         EnabledBand.IsChecked = Current.Enabled;
         Undo.IsEnabled = undo.Count > 0;
         Redo.IsEnabled = redo.Count > 0;
-        Recall.IsEnabled = saved != null && !saved.Markers.SequenceEqual(Plot.Points);
-        Remember.IsEnabled = saved == null || Recall.IsEnabled;
+        bool different = saved != null && !saved.Markers.SequenceEqual(Plot.Points);
+        Recall.IsEnabled = different;
+        Remember.IsEnabled = saved == null || different;
         Reset.IsEnabled = !Initial.SequenceEqual(Plot.Points);
         Error.Visibility = Visibility.Collapsed;
-        Plot.InvalidateVisual();
+        Recall.Visibility = different ? Visibility.Visible : Visibility.Collapsed;
+        SaveLabel.SetResourceReference(TextBlock.TextProperty, saved == null || different ? "Remember" : "Saved");
+        Plot.UpdateResponse();
+        AutomationProperties.SetName(Plot, $"{TryFindResource("Band")} {Plot.SelectedBand}, {Frequency.Text} Hz, {Gain.Text} dB, Q {Q.Text}");
+        PresetChanged?.Invoke();
     }
 
     private void Record(Snapshot before)
@@ -117,11 +131,22 @@ public partial class BandEditor : UserControl
         Restore(new((Marker[])Initial.Clone(), Plot.Active));
     }
 
-    private void SelectBand(object sender, SelectionChangedEventArgs e)
+    internal void SelectPreset(int index)
     {
-        if (updating || Selector.SelectedIndex < 0) return;
-        Plot.Active = Selector.SelectedIndex;
-        Refresh();
+        if (index is < 0 or > 1 || index == PresetIndex) return;
+        Abort();
+        Record(Capture());
+        Restore(new((Marker[])(index == 0 ? Studio : Initial).Clone(), 6));
+    }
+
+    private void BeginMouse(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is TextBox { IsKeyboardFocused: false } box)
+        {
+            box.Focus();
+            box.SelectAll();
+            e.Handled = true;
+        }
     }
 
     private void Toggle(object sender, RoutedEventArgs e) => Change(Current with { Enabled = !Current.Enabled });
@@ -173,7 +198,19 @@ public partial class BandEditor : UserControl
         {
             if (Commit(box)) Plot.Focus();
         }
-        else if (Plot.IsKeyboardFocused && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
+        else if (e.OriginalSource == Plot && e.Key is Key.Left or Key.Right or Key.Home or Key.End && !mods.HasFlag(ModifierKeys.Control))
+        {
+            Plot.Active = e.Key switch
+            {
+                Key.Home => 0,
+                Key.End => Plot.BandCount - 1,
+                _ => (Plot.Active + (e.Key == Key.Right ? 1 : -1) + Plot.BandCount) % Plot.BandCount
+            };
+            Refresh();
+        }
+        else if (e.OriginalSource == Plot && e.Key == Key.Space) Toggle(this, e);
+        else if (e.OriginalSource == Plot && e.Key == Key.Enter) Frequency.Focus();
+        else if (e.OriginalSource == Plot && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
             int step = (shift ? 10 : 1) * (e.Key is Key.Up or Key.Right ? 1 : -1);
             Change(e.Key is Key.Left or Key.Right

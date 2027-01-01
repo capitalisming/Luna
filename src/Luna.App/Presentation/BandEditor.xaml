@@ -3,58 +3,67 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:Luna.App.Presentation" PreviewKeyDown="Shortcut">
   <UserControl.Resources>
-    <Style TargetType="TextBox">
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
-      <Setter Property="BorderThickness" Value="0,0,0,1"/>
-      <Setter Property="FontFamily" Value="Consolas"/>
-      <Setter Property="IsUndoEnabled" Value="False"/>
-      <Setter Property="MaxLength" Value="12"/>
-      <Setter Property="FontSize" Value="16"/>
-      <EventSetter Event="LostKeyboardFocus" Handler="Finish"/>
-      <EventSetter Event="GotKeyboardFocus" Handler="Begin"/>
-    </Style>
-    <Style TargetType="TextBlock" x:Key="Caption">
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-    </Style>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Controls.xaml"/></ResourceDictionary.MergedDictionaries>
+      <Style TargetType="TextBox" BasedOn="{StaticResource Inline}">
+        <Setter Property="FontFamily" Value="Consolas"/>
+        <Setter Property="IsUndoEnabled" Value="False"/>
+        <Setter Property="MaxLength" Value="12"/>
+        <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="FontSize" Value="16"/>
+        <EventSetter Event="LostKeyboardFocus" Handler="Finish"/>
+        <EventSetter Event="GotKeyboardFocus" Handler="Begin"/>
+        <EventSetter Event="PreviewMouseLeftButtonDown" Handler="BeginMouse"/>
+      </Style>
+      <Style TargetType="Path" x:Key="Icon">
+        <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+        <Setter Property="StrokeThickness" Value="1.35"/>
+        <Setter Property="StrokeLineJoin" Value="Round"/>
+        <Setter Property="StrokeStartLineCap" Value="Round"/>
+        <Setter Property="StrokeEndLineCap" Value="Round"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+      </Style>
+    </ResourceDictionary>
   </UserControl.Resources>
   <StackPanel>
-    <DockPanel>
-      <Button x:Name="Remember" Content="{DynamicResource Remember}" ToolTip="{DynamicResource SessionOnly}" DockPanel.Dock="Right" Click="RememberClick"/>
-      <Button x:Name="Recall" IsEnabled="False" Margin="0,0,6,0" Content="{DynamicResource Recall}" ToolTip="{DynamicResource SessionOnly}" DockPanel.Dock="Right" Click="RecallClick"/>
-      <Button Margin="0,0,6,0" x:Name="Reset" Content="{DynamicResource Flat}" DockPanel.Dock="Right" Click="ResetClick"/>
-      <StackPanel>
-        <TextBlock Text="{DynamicResource Equalizer}" FontSize="17"/>
-        <TextBlock Text="{DynamicResource Offline}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-      </StackPanel>
-    </DockPanel>
-    <local:BandPlot x:Name="Plot" Focusable="True" Height="245" ToolTip="{DynamicResource GraphHelp}"
+    <local:BandPlot x:Name="Plot" Focusable="True" Height="270"
       AutomationProperties.Name="{DynamicResource Equalizer}" AutomationProperties.HelpText="{DynamicResource GraphHelp}"
       MouseLeftButtonDown="Pick" MouseMove="Drag" MouseLeftButtonUp="FinishDrag" LostMouseCapture="CancelDrag" MouseWheel="Wheel"/>
-    <Border BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
-      <WrapPanel>
-        <StackPanel Width="78" Margin="0,0,14,0">
-          <TextBlock Text="{DynamicResource Band}" Style="{StaticResource Caption}"/>
-          <ComboBox x:Name="Selector" SelectionChanged="SelectBand" AutomationProperties.Name="{DynamicResource Band}"/>
+    <Border Margin="0,26,0,0" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+      <Grid x:Name="Strip">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel x:Name="Tools" Orientation="Horizontal" HorizontalAlignment="Left">
+          <CheckBox x:Name="EnabledBand" Click="Toggle" ToolTip="{DynamicResource Active}" AutomationProperties.Name="{DynamicResource Active}" Margin="5,0,5,0"/>
+          <Button x:Name="Undo" ToolTip="{DynamicResource Undo}" AutomationProperties.Name="{DynamicResource Undo}" Click="History">
+            <Path Style="{StaticResource Icon}" Data="M6,2 L1,7 6,12 M1,7 H11 A5,5 0 0 1 11,17 H7"/>
+          </Button>
+          <Button x:Name="Redo" ToolTip="{DynamicResource Redo}" AutomationProperties.Name="{DynamicResource Redo}" Click="History">
+            <Path Style="{StaticResource Icon}" Data="M11,2 L16,7 11,12 M16,7 H6 A5,5 0 0 0 6,17 H10"/>
+          </Button>
+          <Button x:Name="Reset" ToolTip="{DynamicResource Flat}" AutomationProperties.Name="{DynamicResource Flat}" Click="ResetClick">
+            <Path Style="{StaticResource Icon}" Data="M2,2 V8 H8 M2,8 A8,8 0 1 1 3,15"/>
+          </Button>
         </StackPanel>
-        <StackPanel Width="92" Margin="0,0,14,0">
-          <TextBlock Text="{DynamicResource Hz}" Style="{StaticResource Caption}"/>
-          <TextBox x:Name="Frequency" AutomationProperties.Name="{DynamicResource Hz}"/>
+        <StackPanel x:Name="Values" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.FontSize="15">
+          <TextBox x:Name="Frequency" MinWidth="50" ToolTip="{DynamicResource Hz}" AutomationProperties.Name="{DynamicResource Hz}"/>
+          <TextBlock Text="{DynamicResource HzUnit}" VerticalAlignment="Center"/>
+          <TextBox x:Name="Gain" MinWidth="48" Margin="40,0,0,0" ToolTip="{DynamicResource Db}" AutomationProperties.Name="{DynamicResource Db}"/>
+          <TextBlock Text="{DynamicResource DbUnit}" VerticalAlignment="Center"/>
+          <TextBlock Text="Q" Margin="43,0,2,0" VerticalAlignment="Center"/>
+          <TextBox x:Name="Q" MinWidth="48" ToolTip="{DynamicResource Quality}" AutomationProperties.Name="{DynamicResource Quality}"/>
         </StackPanel>
-        <StackPanel Width="94" Margin="0,0,14,0">
-          <TextBlock Text="{DynamicResource Db}" Style="{StaticResource Caption}"/>
-          <TextBox x:Name="Gain" AutomationProperties.Name="{DynamicResource Db}"/>
+        <StackPanel x:Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="Recall" ToolTip="{DynamicResource Recall}" AutomationProperties.Name="{DynamicResource Recall}" Click="RecallClick">
+            <Path Style="{StaticResource Icon}" Data="M1,3 V8 H6 M1,8 A8,8 0 1 1 2,14 M9,5 V10 L12,12"/>
+          </Button>
+          <Button x:Name="Remember" ToolTip="{DynamicResource SessionOnly}" Click="RememberClick" AutomationProperties.Name="{DynamicResource Remember}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock x:Name="SaveLabel" Text="{DynamicResource Remember}" FontSize="17" Margin="0,0,10,0"/>
+              <Path Style="{StaticResource Icon}" Data="M1,13 L13,1 M3,1 H13 V11"/>
+            </StackPanel>
+          </Button>
         </StackPanel>
-        <StackPanel Width="94" Margin="0,0,14,0">
-          <TextBlock Text="{DynamicResource Quality}" Style="{StaticResource Caption}"/>
-          <TextBox x:Name="Q" AutomationProperties.Name="{DynamicResource Quality}"/>
-        </StackPanel>
-        <CheckBox x:Name="EnabledBand" Click="Toggle" Content="{DynamicResource Active}" Margin="0,16,12,0"/>
-        <Button x:Name="Undo" Content="↶" FontSize="17" ToolTip="{DynamicResource Undo}" AutomationProperties.Name="{DynamicResource Undo}" Click="History" Margin="0,12,4,0"/>
-        <Button x:Name="Redo" Content="↷" FontSize="17" ToolTip="{DynamicResource Redo}" AutomationProperties.Name="{DynamicResource Redo}" Click="History" Margin="0,12,0,0"/>
-      </WrapPanel>
+      </Grid>
     </Border>
     <TextBlock x:Name="Error" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource Warning}" Visibility="Collapsed"/>
   </StackPanel>

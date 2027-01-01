@@ -1,65 +1,57 @@
-# Luna dashboard
+# Luna 月音 · Desktop UI
 
-WPF on the UI dispatcher. Dashboard reads IDashboardHost.State on Changed and detaches
-on Unloaded. No new dependencies, persistence, hardware calls or timers. Inventory
-shows receiver detection separately from radio link. Stale and unknown readings hide
-the battery. The simulator badge stays visible across tabs.
-
-## Presentation
-
-Brand.xaml contains a hand-traced 月音 master and an optically adjusted compact mark.
-Use Ink for the mark, Paper for the solid background, Muted for technical annotations,
-Edge for separators and Accent for focus and selection. High contrast uses system
-brushes. The host owns the system theme. Segoe UI Variable at 14 DIP and Consolas
-for values. Static transitions respect reduced motion. The graph scales with the
-viewport and the parameter strip wraps at minimum width.
+Run the WPF application with --simulator for the Studio demonstration. Normal
+startup is passive inventory with an offline Flat preview. Neither edits hardware.
+The header distinguishes demo from preview and only shows fresh linked battery
+readings. Device details and the mode switch live under Settings. The scenario
+expander is enabled only in the UI test harness.
 
 ## Interaction
 
-In the simulator, drag a marker or select its number. The axes use log frequency
-20–20000 Hz and linear gain ±6 dB. These are demonstration bounds only. Arrows
-adjust 1 Hz or 0.1 dB, Shift multiplies by ten. Wheel over the selected marker
-changes Q by 0.1. Enter commits a field, Escape cancels a field or drag. Both
-decimal separators work. Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z operate on up to 64
-changes. A drag records one entry. Reset and restore are reversible. Keep draft
-replaces a single in-memory snapshot. Leaving simulation clears it and history.
-The dotted line is the zero reference. Markers represent draft parameters only.
+Select a point or focus the graph with Tab. Left and Right change the selected
+band, Home and End jump to the first and last. Up and Down change gain by 0.1 dB.
+Ctrl+Left and Ctrl+Right adjust frequency by 1 Hz. Shift multiplies the adjustment
+by ten. Space bypasses a band. Wheel over the selected point adjusts Q by 0.1.
+Click a value to edit, or hit Enter from the plot for frequency. Decimal point
+and comma work in both languages. Enter commits, Escape cancels a field or drag.
 
-Simulator controls expand below the editor. Apply and saved profiles affect only
-the test level. No EQ applies automatically. Profile replacement and deletion
-require confirmation. Settings retain language, appearance, tray and log controls.
+Reset returns to Flat. Undo and redo cover up to 64 changes, including preset
+changes. A drag records one entry. Save keeps one snapshot in memory. Restore
+appears when that snapshot differs from the current state. Mode changes and
+exit clear the snapshot. Existing local profiles store only a simulator level.
+No automatic application, microphone commands or volume writes.
 
-## Integration requests for the application host
+## Rendering
 
-- Keep v1 clients working with optional immutable EQ capabilities, normalized bands,
-  preamp, preset and response samples in Core. Expose preview through IDashboardHost
-  backed by the hardware equalizer. Presentation must never reference the adapter.
-  Provide cancellable explicit apply with readback and independent microphone,
-  volume and charging capabilities. No synthetic response, audio controls, automatic
-  profile changes or hardware writes are enabled in this revision.
-- Have the shell create one Dashboard.CreateTrayPanel(open, exit) and call
-  RefreshTrayPanel before showing and on hidden-window status changes. The shell
-  still owns positioning, dismissal, DPI, lifecycle and taskbar recovery. The
-  existing menu remains in use until wired. Use Presentation/MoonSound.ico for
-  the executable and TrayDark.ico (white) or TrayLight.ico (black) per taskbar.
-- For Windows 11 build 22621+ evaluate DWMWA_SYSTEMBACKDROP_TYPE in the HWND owner.
-  MAINWINDOW gives Mica, TRANSIENTWINDOW gives Desktop Acrylic for flyouts.
-  See https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwm_systembackdrop_type
-  Agree on a host flag for actual backdrop availability before making Paper translucent.
-  Use solid fallback for unsupported systems, disabled effects and high contrast.
-  No live blur or intensity slider is claimed here.
+PreviewResponse adapts the unmodified Equalizer.cs from the hardware module.
+The display uses ten peak filters at a nominal 48 kHz, 20 Hz–20 kHz, ±6 dB and
+Q 0.1–10. These are preview limits. The line samples the cascade on a log grid
+including all marker frequencies. Each dot tracks the total response. Its label
+and numeric strip report its own filter gain. Dragging subtracts the response
+of the remaining filters. The display range expands to fit overlapping peaks.
+The Studio preset is an original demonstration, not a measurement or factory EQ.
+
+WindowMaterial uses WindowChrome and DWM system backdrop type 3 on Windows 11
+build 22621 and later. A translucent tint keeps the plot legible. The dashboard
+uses solid paper on earlier builds, in high contrast or when the API fails.
+Windows can suspend transparency according to desktop and accessibility settings.
+The mark and compact icon variants are in Brand.xaml. Controls.xaml owns the
+borderless templates, keyboard focus, switches and text editing surfaces.
 
 ## Verification
 
-Run dotnet run --project tests/Luna.UITests -c Release on Windows. With LUNA_UI_CAPTURE=1
-the test also exports PNGs and validates 11 ICO sizes from 16 to 256 in the test
-binary directory. Without it, captures stay in memory. Use a clean working directory
-for the shell smoke run with --simulator --smoke.
+Run dotnet run --project tests/Luna.UITests -c Release on Windows. Set
+LUNA_UI_CAPTURE=1 for offscreen control PNGs and multi-size ICO verification.
+The app's --simulator --smoke run exercises suspend/resume and ten tray restores.
+Use a fresh working directory for each smoke run. RenderTargetBitmap excludes
+DWM materials. Check the actual desktop window to assess the glass.
 
-Release checks cover drafts, snapshot/undo, invalid input, stale data, tray callbacks,
-profiles and settings. Simulator smoke exercises suspend/resume and ten window
-restores. Observed WPF bitmap renders in one run took 7.9 ms (RU light, 885×662)
-and 10 ms (EN dark, 1106×828). These are single software captures, not frame rates.
-640×470 window checked with scrolling. 125% and 200% bitmap output scales do not
-verify real monitor DPI changes. Manual pointer capture, assistive technology,
-high contrast, tray placement and desktop background transitions remain unverified.
+Reviewed both themes at 150% desktop scaling (1590 × 930 physical pixels),
+plus compact 640 × 470 WPF layout, English and Russian. Compared with the supplied
+reference and corrected dropdown overlap, tooltip obstruction, background contrast
+and narrow toolbar spacing. Multi-monitor transitions, screen reader narration,
+real high contrast and hardware response remain unverified.
+
+For shell integration, Dashboard.CreateTrayPanel(open, exit) returns the optional
+tray surface. RefreshTrayPanel updates it while the window is hidden. The existing
+shell menu remains active.

@@ -8,9 +8,11 @@
     <ResourceDictionary>
     <ResourceDictionary.MergedDictionaries>
       <ResourceDictionary Source="Brand.xaml"/>
+      <ResourceDictionary Source="Controls.xaml"/>
     </ResourceDictionary.MergedDictionaries>
     <Style x:Key="Nav" TargetType="RadioButton">
-      <Setter Property="Padding" Value="13,11"/>
+      <Setter Property="Padding" Value="22,13"/>
+      <Setter Property="FontSize" Value="17"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -23,10 +25,10 @@
                       VerticalAlignment="Bottom" CornerRadius="3" Visibility="Hidden"/>
             </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource Panel}"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="Label" Property="TextElement.Foreground" Value="{DynamicResource Ink}"/>
-                <Setter TargetName="Label" Property="TextElement.FontWeight" Value="SemiBold"/>
+                <Setter TargetName="Label" Property="TextElement.FontWeight" Value="Normal"/>
                 <Setter TargetName="Line" Property="Visibility" Value="Visible"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
@@ -39,12 +41,9 @@
       </Setter>
     </Style>
     <Style TargetType="Border" x:Key="Box">
-      <Setter Property="Background" Value="{DynamicResource Panel}"/>
-      <Setter Property="CornerRadius" Value="6"/>
-      <Setter Property="Padding" Value="20,16"/>
+      <Setter Property="Padding" Value="0,13"/>
       <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Margin" Value="0,0,0,10"/>
+      <Setter Property="BorderThickness" Value="0,0,0,1"/>
     </Style>
     <Style TargetType="TextBlock" x:Key="Heading">
       <Setter Property="FontWeight" Value="SemiBold"/>
@@ -59,45 +58,133 @@
     </Style>
   </ResourceDictionary>
   </UserControl.Resources>
-  <DockPanel Margin="22,0">
-    <DockPanel DockPanel.Dock="Top" Margin="0,12,0,10">
-      <Path x:Name="Brand" Width="46" Height="68" Stretch="Uniform" Fill="{DynamicResource Ink}"
+  <DockPanel x:Name="Layout" Margin="34,0">
+    <Grid x:Name="Header" DockPanel.Dock="Top" Margin="0,24,0,35">
+      <Path x:Name="Brand" Width="73" Height="108" HorizontalAlignment="Left" Stretch="Uniform" Fill="{DynamicResource Ink}"
             AutomationProperties.Name="月音" Data="{StaticResource MoonSound}"/>
-      <Border x:Name="Badge" DockPanel.Dock="Right" Background="{DynamicResource Tag}" Padding="11,5" CornerRadius="14" VerticalAlignment="Center">
-        <TextBlock Text="{DynamicResource Simulation}" Foreground="{DynamicResource Accent}" FontSize="12" FontWeight="SemiBold"/>
-      </Border>
-      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal" KeyboardNavigation.DirectionalNavigation="Cycle">
-        <RadioButton x:Name="DeviceTab" Content="{DynamicResource Device}" Style="{StaticResource Nav}" Checked="Navigate"/>
-        <RadioButton x:Name="MicTab" Content="{DynamicResource Mic}" Style="{StaticResource Nav}" Checked="Navigate"/>
-        <RadioButton x:Name="ProfileTab" Content="{DynamicResource Profiles}" Style="{StaticResource Nav}" Checked="Navigate"/>
-        <RadioButton x:Name="SettingsTab" Content="{DynamicResource Settings}" Style="{StaticResource Nav}" Checked="Navigate"/>
+      <StackPanel x:Name="Tabs" HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal" KeyboardNavigation.DirectionalNavigation="Cycle">
+        <RadioButton x:Name="DeviceTab" GroupName="Views" Content="{DynamicResource Device}" Style="{StaticResource Nav}" Checked="Navigate"/>
+        <RadioButton x:Name="MicTab" GroupName="Views" Content="{DynamicResource Mic}" Style="{StaticResource Nav}" Checked="Navigate"/>
+        <RadioButton x:Name="ProfileTab" GroupName="Views" Content="{DynamicResource Profiles}" Style="{StaticResource Nav}" Checked="Navigate"/>
       </StackPanel>
-    </DockPanel>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+        <Border x:Name="Badge" VerticalAlignment="Center" ToolTip="{DynamicResource DemoNote}">
+          <TextBlock x:Name="BadgeText" Text="{DynamicResource Simulation}" Foreground="{DynamicResource Muted}" FontSize="12"/>
+        </Border>
+        <RadioButton x:Name="SettingsTab" GroupName="Views" ToolTip="{DynamicResource Settings}" AutomationProperties.Name="{DynamicResource Settings}" Padding="13,12,5,12" Style="{StaticResource Nav}" Checked="Navigate">
+          <TextBlock Foreground="{DynamicResource Muted}" FontFamily="Segoe Fluent Icons" Text="&#xE713;" FontSize="17"/>
+        </RadioButton>
+      </StackPanel>
+    </Grid>
     <TextBlock x:Name="Notice" Foreground="{DynamicResource Warning}" DockPanel.Dock="Top" TextWrapping="Wrap"
                Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-      <Grid Margin="0,0,16,12">
+      <Grid Margin="0,0,0,10">
         <StackPanel x:Name="DevicePage">
-          <Border BorderBrush="{DynamicResource Edge}" BorderThickness="0" Padding="0,13">
-            <DockPanel>
-              <StackPanel x:Name="Charge" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <Border BorderBrush="{DynamicResource Muted}" BorderThickness="1" CornerRadius="3" Width="27" Height="14" Padding="2">
-                  <Border x:Name="Cell" HorizontalAlignment="Left" Background="{DynamicResource Ink}"/>
+          <DockPanel Margin="5,4,0,0">
+            <ComboBox x:Name="ToneBox" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="18"
+                      AutomationProperties.Name="{DynamicResource Tone}" SelectionChanged="ToneChanged"/>
+            <TextBlock Text="{DynamicResource Model}" FontSize="30" FontWeight="Light" VerticalAlignment="Center" Margin="0,0,25,0"/>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Ellipse x:Name="Signal" Width="5" Height="5" Margin="0,0,7,0"/>
+              <TextBlock x:Name="Status" MaxWidth="190" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" Foreground="{DynamicResource Muted}" AutomationProperties.LiveSetting="Polite"/>
+              <StackPanel x:Name="Charge" Orientation="Horizontal" VerticalAlignment="Center" Margin="21,0,0,0">
+                <TextBlock x:Name="Percent" Foreground="{DynamicResource Muted}" Margin="0,0,9,0" ToolTip="{DynamicResource Battery}"/>
+                <Border BorderBrush="{DynamicResource Muted}" BorderThickness="1" CornerRadius="2" Width="27" Height="12" Padding="2">
+                  <Border x:Name="Cell" HorizontalAlignment="Left" Background="{DynamicResource Muted}"/>
                 </Border>
-                <Rectangle Width="2" Height="6" Fill="{DynamicResource Muted}" Margin="1,0,8,0"/>
-                <TextBlock x:Name="Percent"/>
+                <Rectangle Width="2" Height="5" Fill="{DynamicResource Muted}" Margin="1,0,0,0"/>
               </StackPanel>
-              <StackPanel Margin="0,0,20,0">
-                <TextBlock Text="{DynamicResource Headset}" FontSize="11" Foreground="{DynamicResource Muted}"/>
-                <TextBlock Text="{DynamicResource Model}" FontSize="26" FontWeight="Light"/>
+            </StackPanel>
+          </DockPanel>
+          <local:BandEditor x:Name="Editor" Margin="0,26,0,0"/>
+          <Expander x:Name="Simulated" Header="{DynamicResource SimTools}" Margin="0,17,0,0">
+            <StackPanel Margin="0,8,0,0">
+            <Border Style="{StaticResource Box}">
+              <StackPanel>
+                <DockPanel>
+                  <TextBlock x:Name="ConfirmedText" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
+                  <TextBlock Text="{DynamicResource Demo}" FontWeight="SemiBold"/>
+                </DockPanel>
+                <DockPanel Margin="0,12,0,0">
+                  <Button x:Name="ApplyButton" Content="{DynamicResource Apply}" DockPanel.Dock="Right" Click="ApplyClicked" Padding="17,6"/>
+                  <TextBlock x:Name="LevelLabel" DockPanel.Dock="Right" Width="64" TextAlignment="Center" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <Slider x:Name="Level" Maximum="100" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="LevelChanged" AutomationProperties.Name="{DynamicResource Draft}"/>
+                </DockPanel>
               </StackPanel>
-              <DockPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                <Ellipse x:Name="Signal" Width="7" Height="7" Margin="0,0,8,0"/>
-                <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </Border>
+            <Border Style="{StaticResource Box}">
+              <DockPanel>
+                <ComboBox x:Name="Choices" Width="220" DockPanel.Dock="Right" VerticalAlignment="Center" SelectionChanged="ScenarioChanged" AutomationProperties.Name="{DynamicResource Scenario}"/>
+                <StackPanel Margin="0,0,10,0">
+                  <TextBlock Text="{DynamicResource Scenario}" FontWeight="SemiBold"/>
+                  <TextBlock Text="{DynamicResource DemoNote}" Style="{StaticResource Hint}"/>
+                </StackPanel>
               </DockPanel>
+            </Border>
+
+          </StackPanel>
+          </Expander>
+        </StackPanel>
+        <StackPanel x:Name="MicPage">
+          <TextBlock Text="{DynamicResource Mic}" Style="{StaticResource Heading}"/>
+          <TextBlock Text="{DynamicResource MicHelp}" Style="{StaticResource Hint}"/>
+        </StackPanel>
+        <StackPanel x:Name="ProfilesPage" MaxWidth="680">
+          <TextBlock Text="{DynamicResource Profiles}" Style="{StaticResource Heading}"/>
+          <TextBlock Text="{DynamicResource ProfileHelp}" Style="{StaticResource Hint}"/>
+          <Border Style="{StaticResource Box}" Margin="0,18,0,12">
+            <StackPanel>
+              <Grid>
+                <TextBox x:Name="ProfileName" MaxLength="64" TextChanged="NameChanged" AutomationProperties.Name="{DynamicResource ProfileName}"/>
+                <TextBlock IsHitTestVisible="False" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="5,0,0,0" Text="{DynamicResource ProfileName}">
+                  <TextBlock.Style><Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                      <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                          <Condition Binding="{Binding Text, ElementName=ProfileName}" Value=""/>
+                          <Condition Binding="{Binding IsKeyboardFocused, ElementName=ProfileName}" Value="False"/>
+                        </MultiDataTrigger.Conditions>
+                        <Setter Property="Visibility" Value="Visible"/>
+                      </MultiDataTrigger>
+                    </Style.Triggers>
+                  </Style></TextBlock.Style>
+                </TextBlock>
+              </Grid>
+              <DockPanel Margin="0,15,0,0">
+                <Button x:Name="SaveButton" DockPanel.Dock="Right" Content="{DynamicResource Create}" Click="SaveClicked"/>
+                <TextBlock x:Name="SavedLevel" DockPanel.Dock="Right" Width="64" TextAlignment="Center" VerticalAlignment="Center"/>
+                <Slider x:Name="Preset" Maximum="100" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="PresetChanged" AutomationProperties.Name="{DynamicResource Demo}"/>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+          <TextBlock x:Name="NoProfiles" Text="{DynamicResource Empty}" Style="{StaticResource Hint}"/>
+          <StackPanel x:Name="SavedProfiles"/>
+        </StackPanel>
+        <StackPanel x:Name="SettingsPage" MaxWidth="680">
+          <TextBlock Text="{DynamicResource Settings}" Style="{StaticResource Heading}" Margin="0,0,0,18"/>
+          <Border Style="{StaticResource Box}">
+            <DockPanel>
+              <ComboBox x:Name="LanguageBox" Width="180" DockPanel.Dock="Right" SelectionChanged="SettingsChanged" AutomationProperties.Name="{DynamicResource Language}"/>
+              <TextBlock Text="{DynamicResource Language}" VerticalAlignment="Center"/>
             </DockPanel>
           </Border>
-          <local:BandEditor x:Name="Editor" Margin="0,16,0,0"/>
+          <Border Style="{StaticResource Box}">
+            <DockPanel>
+              <ComboBox x:Name="ThemeBox" Width="180" DockPanel.Dock="Right" SelectionChanged="SettingsChanged" AutomationProperties.Name="{DynamicResource Theme}"/>
+              <TextBlock Text="{DynamicResource Theme}" VerticalAlignment="Center"/>
+            </DockPanel>
+          </Border>
+          <Border Style="{StaticResource Box}">
+            <CheckBox x:Name="TrayOption" Content="{DynamicResource Tray}" Click="SettingsChanged"/>
+          </Border>
+          <Border Style="{StaticResource Box}">
+            <DockPanel>
+              <Button Content="{DynamicResource Export}" DockPanel.Dock="Right" Click="ExportClicked"/>
+              <CheckBox x:Name="Logging" VerticalAlignment="Center" Content="{DynamicResource Diagnostics}" Click="SettingsChanged"/>
+            </DockPanel>
+          </Border>
           <DockPanel x:Name="DeviceBar" Margin="0,19,0,14">
             <Button x:Name="RefreshButton" DockPanel.Dock="Right" Padding="14,5" Click="RefreshClicked" AutomationProperties.Name="{DynamicResource Refresh}">
               <StackPanel Orientation="Horizontal">
@@ -125,78 +212,7 @@
               </DockPanel>
             </Border>
           </StackPanel>
-          <Expander x:Name="Simulated" Header="{DynamicResource SimTools}" Margin="0,17,0,0">
-            <StackPanel Margin="0,8,0,0">
-            <Border Style="{StaticResource Box}">
-              <StackPanel>
-                <DockPanel>
-                  <TextBlock x:Name="ConfirmedText" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
-                  <TextBlock Text="{DynamicResource Demo}" FontWeight="SemiBold"/>
-                </DockPanel>
-                <DockPanel Margin="0,12,0,0">
-                  <Button x:Name="ApplyButton" Content="{DynamicResource Apply}" DockPanel.Dock="Right" Click="ApplyClicked" Padding="17,6"/>
-                  <TextBlock x:Name="LevelLabel" DockPanel.Dock="Right" Width="64" TextAlignment="Center" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                  <Slider x:Name="Level" Maximum="100" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="LevelChanged" AutomationProperties.Name="{DynamicResource Draft}"/>
-                </DockPanel>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource Box}">
-              <DockPanel>
-                <ComboBox x:Name="Choices" Width="220" DockPanel.Dock="Right" VerticalAlignment="Center" SelectionChanged="ScenarioChanged" AutomationProperties.Name="{DynamicResource Scenario}"/>
-                <StackPanel Margin="0,0,10,0">
-                  <TextBlock Text="{DynamicResource Scenario}" FontWeight="SemiBold"/>
-                  <TextBlock Text="{DynamicResource DemoNote}" Style="{StaticResource Hint}"/>
-                </StackPanel>
-              </DockPanel>
-            </Border>
-            <Button x:Name="LeaveButton" Content="{DynamicResource Leave}" Click="SwitchClicked" Margin="0,4,0,0" HorizontalAlignment="Right"/>
-          </StackPanel>
-          </Expander>
-        </StackPanel>
-        <StackPanel x:Name="MicPage">
-          <TextBlock Text="{DynamicResource Mic}" Style="{StaticResource Heading}"/>
-          <TextBlock Text="{DynamicResource MicHelp}" Style="{StaticResource Hint}"/>
-        </StackPanel>
-        <StackPanel x:Name="ProfilesPage">
-          <TextBlock Text="{DynamicResource Profiles}" Style="{StaticResource Heading}"/>
-          <TextBlock Text="{DynamicResource ProfileHelp}" Style="{StaticResource Hint}"/>
-          <Border Style="{StaticResource Box}" Margin="0,18,0,12">
-            <StackPanel>
-              <TextBlock Text="{DynamicResource ProfileName}" Margin="0,0,0,6"/>
-              <TextBox x:Name="ProfileName" MaxLength="64" TextChanged="NameChanged" AutomationProperties.Name="{DynamicResource ProfileName}"/>
-              <DockPanel Margin="0,15,0,0">
-                <Button x:Name="SaveButton" DockPanel.Dock="Right" Content="{DynamicResource Create}" Click="SaveClicked"/>
-                <TextBlock x:Name="SavedLevel" DockPanel.Dock="Right" Width="64" TextAlignment="Center" VerticalAlignment="Center"/>
-                <Slider x:Name="Preset" Maximum="100" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="PresetChanged" AutomationProperties.Name="{DynamicResource Demo}"/>
-              </DockPanel>
-            </StackPanel>
-          </Border>
-          <TextBlock x:Name="NoProfiles" Text="{DynamicResource Empty}" Style="{StaticResource Hint}"/>
-          <StackPanel x:Name="SavedProfiles"/>
-        </StackPanel>
-        <StackPanel x:Name="SettingsPage">
-          <TextBlock Text="{DynamicResource Settings}" Style="{StaticResource Heading}" Margin="0,0,0,18"/>
-          <Border Style="{StaticResource Box}">
-            <DockPanel>
-              <ComboBox x:Name="LanguageBox" Width="180" DockPanel.Dock="Right" SelectionChanged="SettingsChanged" AutomationProperties.Name="{DynamicResource Language}"/>
-              <TextBlock Text="{DynamicResource Language}" VerticalAlignment="Center"/>
-            </DockPanel>
-          </Border>
-          <Border Style="{StaticResource Box}">
-            <DockPanel>
-              <ComboBox x:Name="ThemeBox" Width="180" DockPanel.Dock="Right" SelectionChanged="SettingsChanged" AutomationProperties.Name="{DynamicResource Theme}"/>
-              <TextBlock Text="{DynamicResource Theme}" VerticalAlignment="Center"/>
-            </DockPanel>
-          </Border>
-          <Border Style="{StaticResource Box}">
-            <CheckBox x:Name="TrayOption" Content="{DynamicResource Tray}" Click="SettingsChanged"/>
-          </Border>
-          <Border Style="{StaticResource Box}">
-            <DockPanel>
-              <Button Content="{DynamicResource Export}" DockPanel.Dock="Right" Click="ExportClicked"/>
-              <CheckBox x:Name="Logging" VerticalAlignment="Center" Content="{DynamicResource Diagnostics}" Click="SettingsChanged"/>
-            </DockPanel>
-          </Border>
+          <Button x:Name="LeaveButton" Content="{DynamicResource Leave}" Click="SwitchClicked" Margin="0,4,0,0" HorizontalAlignment="Right"/>
         </StackPanel>
       </Grid>
     </ScrollViewer>

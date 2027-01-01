@@ -39,7 +39,7 @@ internal static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var window = new Window
         {
-            Title = "Luna  ·  月音", Width = 900, Height = 700, MinWidth = 640, MinHeight = 470,
+            Title = "Luna  ·  月音", Width = 1060, Height = 620, MinWidth = 640, MinHeight = 470,
             WindowStartupLocation = WindowStartupLocation.CenterScreen, ShowActivated = !probe
         };
         var store = new LocalStore(root);
@@ -66,7 +66,9 @@ internal static class Program
                     discovery.Stop();
                 }
                 var scan = ScanAsync();
-                window.Content = new Dashboard(host);
+                var dashboard = new Dashboard(host);
+                window.Content = dashboard;
+                WindowMaterial.Attach(window, dashboard, host);
                 window.Show();
                 host.Notify();
                 double shown = watch.Elapsed.TotalMilliseconds;
@@ -266,4 +268,3 @@ internal sealed class Shell(Window window, DesktopHost host)
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, int flags);
 }
-
