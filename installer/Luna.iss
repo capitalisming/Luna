@@ -71,6 +71,8 @@ en.Launch=Open Luna
 en.Close=Close
 en.CloseLuna=Luna is open
 en.CloseLunaHelp=Setup will close it and continue. Your settings stay.
+en.Restart=Restart Windows first
+en.RestartHelp=An earlier installation has to finish. Restart the PC and open this file again.
 en.Continue=Continue
 en.OtherCopy=Another copy of Luna is running from a different folder.%n%nRight-click its icon near the clock, choose Exit, then press Retry.
 en.StillOpen=Luna is open.%n%nRight-click its icon near the clock, choose Exit, then press Retry.
@@ -87,6 +89,8 @@ ru.Launch=Открыть Luna
 ru.Close=Закрыть
 ru.CloseLuna=Luna сейчас открыта
 ru.CloseLunaHelp=Установщик закроет её и продолжит. Настройки сохранятся.
+ru.Restart=Сначала перезагрузите Windows
+ru.RestartHelp=Прошлая установка ещё не закончена. Перезагрузите компьютер и снова откройте этот файл.
 ru.Continue=Продолжить
 ru.OtherCopy=Запущена другая копия Luna, из другой папки.%n%nНажмите правой кнопкой на её значок у часов, выберите «Выход», затем нажмите «Повтор».
 ru.StillOpen=Luna сейчас открыта.%n%nНажмите правой кнопкой на её значок у часов, выберите «Выход», затем нажмите «Повтор».
@@ -103,6 +107,8 @@ zh.Launch=打开 Luna
 zh.Close=关闭
 zh.CloseLuna=Luna 正在运行
 zh.CloseLunaHelp=安装程序将关闭 Luna 并继续，您的设置会保留。
+zh.Restart=请先重启 Windows
+zh.RestartHelp=上一次安装尚未完成。请重启电脑，然后再次打开此文件。
 zh.Continue=继续
 zh.OtherCopy=另一个文件夹中的 Luna 正在运行。%n%n请右键单击时钟旁的 Luna 图标并选择“退出”，然后点击“重试”。
 zh.StillOpen=Luna 正在运行。%n%n请右键单击时钟旁的 Luna 图标并选择“退出”，然后点击“重试”。
@@ -111,14 +117,14 @@ zh.StillOpen=Luna 正在运行。%n%n请右键单击时钟旁的 Luna 图标并�
 Name: desktopicon; Description: {cm:Shortcut}; Flags: unchecked
 
 [Files]
-Source: art\button-*.bmp; Flags: dontcopy
+Source: art\*.bmp; Flags: dontcopy
 #ifndef Preview
 Source: {#Source}\*; DestDir: {app}; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
 ; Files of an older version must not mix with the new ones. Settings are in another folder.
-Type: files; Name: {app}\*.dll
-Type: files; Name: {app}\*.json
+Type: files; Name: {app}\*.dll; Check: HasLuna
+Type: files; Name: {app}\*.json; Check: HasLuna
 
 [Icons]
 Name: {userprograms}\Luna; Filename: {app}\Luna.exe
@@ -137,11 +143,11 @@ const
   ApprovedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run';
 
 var
-  Title, Note, CloseLink: TNewStaticText;
+  Title, Note: TNewStaticText;
   Shortcut: TNewCheckBox;
-  Action: TBitmapButton;
+  Action, Leave: TBitmapButton;
   Track, Bar: TPanel;
-  Updating: Boolean;
+  Updating, Contrast: Boolean;
 
 function GetDpiForSystem: Cardinal;
   external 'GetDpiForSystem@user32.dll stdcall';
@@ -154,6 +160,11 @@ begin
 #else
   Result := (Value * Integer(GetDpiForSystem) + 48) / 96;
 #endif
+end;
+
+function HasLuna: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\Luna.exe'));
 end;
 
 function CopyIsRunning(const Exe: String): Boolean;
@@ -180,7 +191,8 @@ begin
   Result.ShowAccelChar := False;
   Result.Font.Name := Font;
   Result.Font.Height := -Px(Size);
-  Result.Font.Color := Color;
+  // Inno draws no background picture in a contrast theme, so the text follows that theme.
+  if Contrast then Result.Font.Color := clWindowText else Result.Font.Color := Color;
   // Keeps the colour of the text. The rest of the style makes the label transparent.
   Result.StyleElements := [seClient, seBorder];
   Result.SetBounds(Px(Left0), Px(Y), Px(360), Px(Size * 3 / 2));
@@ -192,7 +204,7 @@ begin
 end;
 
 // Draws the caption on the picture of an empty button, so that the button looks the same in every theme.
-procedure Paint(const Caption: String);
+procedure Paint(Button: TBitmapButton; const Caption: String; Color: TColor);
 var
   Image: TBitmap;
   Scale: Integer;
@@ -202,57 +214,68 @@ begin
   if Scale < 100 then Scale := 100;
   if Scale = 225 then Scale := 200;
   if Scale > 250 then Scale := 250;
-  Name := 'button-' + IntToStr(Scale) + '.bmp';
+  if Button = Leave then Name := 'leave-' else Name := 'button-';
+  Name := Name + IntToStr(Scale) + '.bmp';
   ExtractTemporaryFile(Name);
   Image := TBitmap.Create;
   try
     Image.LoadFromFile(ExpandConstant('{tmp}\') + Name);
     Image.Canvas.Font.Name := Face('Segoe UI');
     Image.Canvas.Font.Height := -Px(16);
-    Image.Canvas.Font.Color := clWhite;
+    if Button = Leave then Image.Canvas.Font.Height := -Px(13);
+    Image.Canvas.Font.Color := Color;
     Image.Canvas.Brush.Style := bsClear;
     Image.Canvas.TextOut((Image.Width - Image.Canvas.TextWidth(Caption)) / 2,
       (Image.Height - Image.Canvas.TextHeight(Caption)) / 2, Caption);
-    Action.Bitmap := Image;
-    Action.Caption := Caption;
+    Button.Bitmap := Image;
+    Button.Caption := Caption;
   finally
     Image.Free;
   end;
 end;
 
-procedure ActionClick(Sender: TObject);
+procedure ButtonClick(Sender: TObject);
 begin
-  if WizardForm.CurPageID = wpReady then
-  begin
-    if Shortcut.Checked then WizardSelectTasks('desktopicon') else WizardSelectTasks('!desktopicon');
-  end;
+  WizardForm.ActiveControl := TBitmapButton(Sender);
   WizardForm.NextButton.OnClick(WizardForm.NextButton);
 end;
 
-procedure CloseClick(Sender: TObject);
+function MakeButton(Y, Height: Integer): TBitmapButton;
 begin
-  // Ends Setup without opening Luna.
-  Action.Tag := 1;
-  WizardForm.NextButton.OnClick(WizardForm.NextButton);
+  Result := TBitmapButton.Create(WizardForm);
+  Result.Parent := WizardForm;
+  // The control keeps a margin of 2 pixels for its focus frame.
+  Result.SetBounds(Px(Left0) - 2, Px(Y) - 2, Px(274) + 4, Px(Height) + 4);
+  Result.Cursor := crHand;
+  Result.OnClick := @ButtonClick;
 end;
 
 procedure InitializeWizard;
+var
+  Flags: String;
 begin
+  Contrast := RegQueryStringValue(HKCU, 'Control Panel\Accessibility\HighContrast', 'Flags', Flags)
+    and (StrToIntDef(Flags, 0) mod 2 = 1);
   Updating := RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Luna.MoonAudio.41f6b4_is1');
   WizardForm.Caption := 'Luna';
   WizardForm.Left := WizardForm.Left + (WizardForm.ClientWidth - Px(760)) / 2;
   WizardForm.Top := WizardForm.Top + (WizardForm.ClientHeight - Px(350)) / 2;
   WizardForm.ClientWidth := Px(760);
   WizardForm.ClientHeight := Px(350);
-  // The standard pages keep working, out of sight.
-  WizardForm.OuterNotebook.SetBounds(-Px(2000), 0, Px(500), Px(300));
+  // The standard pages keep working, out of sight. Setup gives the focus to its own buttons and greys out
+  // the close box without Cancel, so they stay visible outside the window.
+  WizardForm.OuterNotebook.Visible := False;
   WizardForm.NextButton.Left := -Px(2000);
+  WizardForm.NextButton.TabStop := False;
   WizardForm.BackButton.Left := -Px(2000);
+  WizardForm.BackButton.TabStop := False;
   WizardForm.CancelButton.Left := -Px(2000);
+  WizardForm.CancelButton.TabStop := False;
   WizardForm.BeveledLabel.Left := -Px(2000);
 
   Title := Text(Face('Segoe UI Light'), 28, 120, Ink);
   Note := Text(Face('Segoe UI'), 13, 164, Muted);
+  Note.Height := Px(38);
 
   Shortcut := TNewCheckBox.Create(WizardForm);
   Shortcut.Parent := WizardForm;
@@ -262,19 +285,9 @@ begin
   Shortcut.SetBounds(Px(Left0 + 2), Px(204), Px(300), Px(24));
   Shortcut.Checked := WizardIsTaskSelected('desktopicon');
 
-  Action := TBitmapButton.Create(WizardForm);
-  Action.Parent := WizardForm;
-  // The control keeps a margin of 2 pixels for its focus frame.
-  Action.SetBounds(Px(Left0) - 2, Px(246) - 2, Px(274) + 4, Px(44) + 4);
-  Action.Cursor := crHand;
-  Action.OnClick := @ActionClick;
-
-  CloseLink := Text(Face('Segoe UI'), 13, 306, Muted);
-  CloseLink.Caption := CustomMessage('Close');
-  CloseLink.Cursor := crHand;
-  CloseLink.OnClick := @CloseClick;
-  CloseLink.AutoSize := True;
-  CloseLink.Visible := False;
+  Action := MakeButton(246, 44);
+  Leave := MakeButton(298, 32);
+  Paint(Leave, CustomMessage('Close'), Muted);
 
   Track := TPanel.Create(WizardForm);
   Track.Parent := WizardForm;
@@ -312,19 +325,35 @@ begin
   Shortcut.Visible := CurPageID = wpReady;
   Track.Visible := CurPageID = wpInstalling;
   Action.Visible := CurPageID <> wpInstalling;
-  CloseLink.Visible := CurPageID = wpFinished;
+  Leave.Visible := CurPageID = wpFinished;
   case CurPageID of
     wpReady:
       begin
         if Updating then Title.Caption := CustomMessage('UpdateLuna') else Title.Caption := CustomMessage('InstallLuna');
         Note.Caption := CustomMessage('For');
-        if Updating then Paint(CustomMessage('Update')) else Paint(CustomMessage('Install'));
+        if Updating then Paint(Action, CustomMessage('Update'), clWhite) else Paint(Action, CustomMessage('Install'), clWhite);
       end;
     wpPreparing:
+      if WizardForm.PreparingMemo.Visible then
       begin
         Title.Caption := CustomMessage('CloseLuna');
         Note.Caption := CustomMessage('CloseLunaHelp');
-        Paint(CustomMessage('Continue'));
+        Paint(Action, CustomMessage('Continue'), clWhite);
+      end
+      else if WizardForm.PreparingLabel.Visible then
+      begin
+        // Files of an earlier installation wait for a restart. Setup would restart Windows on its own here.
+        WizardForm.PreparingNoRadio.Checked := True;
+        Title.Caption := CustomMessage('Restart');
+        Note.Caption := CustomMessage('RestartHelp');
+        Paint(Action, CustomMessage('Close'), clWhite);
+      end
+      else
+      begin
+        // Setup is still looking for programs that use the files.
+        Action.Visible := False;
+        Title.Caption := CustomMessage('Installing');
+        Note.Caption := '';
       end;
     wpInstalling:
       begin
@@ -335,33 +364,28 @@ begin
       begin
         Title.Caption := CustomMessage('Done');
         Note.Caption := CustomMessage('DoneHelp');
-        Paint(CustomMessage('Launch'));
+        Paint(Action, CustomMessage('Launch'), clWhite);
       end;
   end;
   if Action.Visible and not WizardSilent then WizardForm.ActiveControl := Action;
 end;
 
-// A copy from another folder would answer instead of the new one.
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-begin
-  Result := '';
-#ifndef Preview
-  while CheckForMutexes(Running) and not CopyIsRunning(ExpandConstant('{app}\Luna.exe')) do
-    if SuppressibleMsgBox(CustomMessage('OtherCopy'), mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then
-    begin
-      Result := CustomMessage('OtherCopy');
-      Exit;
-    end;
-#endif
-end;
-
+// Also runs for Enter and for a silent installation, where False ends Setup.
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
   Code: Integer;
 begin
   Result := True;
+  if (CurPageID = wpReady) and not WizardSilent then
+  begin
+    if Shortcut.Checked then WizardSelectTasks('desktopicon') else WizardSelectTasks('!desktopicon');
+  end;
 #ifndef Preview
-  if (CurPageID = wpFinished) and not WizardSilent and (Action.Tag = 0) then
+  // A copy from another folder would answer instead of the new one.
+  if CurPageID = wpReady then
+    while Result and CheckForMutexes(Running) and not CopyIsRunning(ExpandConstant('{app}\Luna.exe')) do
+      Result := SuppressibleMsgBox(CustomMessage('OtherCopy'), mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
+  if (CurPageID = wpFinished) and not WizardSilent and (WizardForm.ActiveControl <> Leave) then
     Exec(ExpandConstant('{app}\Luna.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
 #endif
 end;

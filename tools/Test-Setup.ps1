@@ -82,15 +82,24 @@ function Install([string]$name, [string[]]$extra) {
         throw 'setup failed, the remaining checks were skipped'
     }
 }
-function Uninstall {
+function Uninstall([string]$gone = $dir) {
     $command = @(Get-UserEntry)[0].GetValue('QuietUninstallString')
     if ($command -notmatch '^"([^"]+\\unins\d+\.exe)"\s*(.*)$') { throw "unexpected QuietUninstallString: $command" }
     $file = $Matches[1]
     $arguments = @($Matches[2], '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') | Where-Object { $_ }
     $code = Invoke-Limited $file $arguments 60
     # The uninstaller hands over to a copy of itself, which may finish a moment later.
-    $null = Wait-Until { !(Test-Path $dir) -and !@(Get-UserEntry).Count } 30
+    $null = Wait-Until { !(Test-Path $gone) -and !@(Get-UserEntry).Count } 30
     $code
+}
+# Returns once this copy has written its own start line to the shared log.
+function Start-Tray([string]$path) {
+    function Get-Starts { @(Select-String -LiteralPath "$data\Desktop\events.log" -SimpleMatch 'StartSimulator').Count }
+    $before = Get-Starts
+    $process = Start-Process $path -ArgumentList '--simulator', '--tray' -WorkingDirectory $temp -PassThru
+    if (!(Wait-Until { (Get-Starts) -gt $before } 20)) { Write-Host "Luna in the tray did not log its start: $path" }
+    Start-Sleep -Seconds 3 # The log line comes before the tray icon and the window handle.
+    $process
 }
 function Get-Hash([IO.Stream]$stream) {
     try { (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
@@ -151,6 +160,8 @@ function Test-Removed([string]$name) {
 $own = "`"$exe`" --tray"
 # A neighbor with the same prefix catches a careless "starts with the program folder" test.
 $foreign = "`"$dir-portable\Luna.exe`" --tray"
+$custom = Join-Path $temp 'custom'
+$other = $null
 try {
     New-Item $temp -ItemType Directory | Out-Null
     New-Item "$data\Desktop" -ItemType Directory | Out-Null
@@ -181,10 +192,8 @@ try {
     Check 'update: settings byte for byte' { (Get-Settings) -ceq $settings }
 
     [IO.File]::WriteAllText("$dir\Luna.Stale.dll", 'old')
-    $app = Start-Process $exe -ArgumentList '--simulator', '--tray' -WorkingDirectory $temp -PassThru
-    $started = Wait-Until { Select-String -LiteralPath "$data\Desktop\events.log" -SimpleMatch 'StartSimulator' -Quiet } 20
-    Start-Sleep -Seconds 3 # The log line comes before the tray icon and the window handle.
-    Check 'running update: Luna is in the tray' { $started -and !$app.HasExited }
+    $app = Start-Tray $exe
+    Check 'running update: Luna is in the tray' { !$app.HasExited }
     Install 'running update' '/LANG=ru'
     Check 'running update: Luna was closed' { $app.WaitForExit(10000) }
     Test-Installed 'running update' 'ru'
@@ -212,6 +221,34 @@ try {
     Test-Removed 'uninstall beside another copy'
     Check 'uninstall beside another copy: foreign autostart kept' { (Get-Autostart) -ceq $foreign }
     Check 'uninstall beside another copy: settings kept' { (Get-Settings) -ceq $settings }
+    Remove-ItemProperty $run -Name Luna
+
+    [IO.Compression.ZipFile]::ExtractToDirectory($Zip, "$temp\other")
+    $other = Start-Tray "$temp\other\Luna\Luna.exe"
+    Check 'other copy running: it is in the tray' { !$other.HasExited }
+    $code = Invoke-Limited $Setup '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$temp\blocked.log`"" 60
+    Check "other copy running: setup refuses, exit code $code" { $code -ne 0 }
+    Check 'other copy running: nothing installed' { !(Test-Path $exe) -and !(Test-Path $menu) -and !@(Get-UserEntry).Count }
+    Check 'other copy running: it keeps running' { !$other.HasExited }
+    if (!$other.HasExited) { $other.Kill(); $null = $other.WaitForExit(10000) }
+    # The other copy writes to the real settings folder too, so compare a value and not the bytes.
+    Check 'other copy running: settings kept' {
+        (Get-Content "$data\Desktop\luna.json" -Raw | ConvertFrom-Json).Settings.Transparency -eq 37
+    }
+    if (@(Get-UserEntry).Count) { $null = Uninstall }
+
+    New-Item $custom -ItemType Directory | Out-Null
+    [IO.File]::WriteAllText("$custom\Other.dll", 'foreign')
+    function Test-Foreign { [IO.File]::ReadAllText("$custom\Other.dll") -ceq 'foreign' }
+    Install 'foreign folder' "/DIR=`"$custom`""
+    Check 'foreign folder: Luna installed there' { (Test-Path "$custom\Luna.exe") -and !(Test-Path $dir) }
+    Check 'foreign folder: setup keeps its files' { Test-Foreign }
+    $code = Uninstall "$custom\Luna.exe"
+    Check "foreign folder: uninstall exit code $code" { $code -eq 0 }
+    Check 'foreign folder: uninstall removes Luna' {
+        !(Test-Path "$custom\Luna.exe") -and !(Test-Path $menu) -and !@(Get-UserEntry).Count
+    }
+    Check 'foreign folder: uninstall keeps its files' { Test-Foreign }
 }
 catch {
     Write-Host "FAIL  $($_.Exception.Message)"
@@ -224,11 +261,12 @@ finally {
         Get-Process Luna -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir\*" } | Stop-Process -Force
     }
     Stop-Installed
+    if ($other -and !$other.HasExited) { $other.Kill(); $null = $other.WaitForExit(10000) }
     if (@(Get-UserEntry).Count) { try { $null = Uninstall } catch { Write-Host "cleanup: $($_.Exception.Message)" } }
     Stop-Installed
     foreach ($entry in @(Get-UserEntry)) { Remove-Item -LiteralPath $entry.PSPath -Recurse -Force }
     if ((Get-Autostart) -in $own, $foreign) { Remove-ItemProperty $run -Name Luna }
-    foreach ($path in $dir, $menu, $desktop, $data) {
+    foreach ($path in $dir, $menu, $desktop, $data, $custom, "$temp\other") {
         if (Test-Path $path) { Remove-Item -LiteralPath $path -Recurse -Force }
         if (Test-Path $path) { Write-Host "FAIL  cleanup left $path"; $script:failed++ }
     }

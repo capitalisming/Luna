@@ -43,7 +43,7 @@ even after you close Luna.
 
 - **Presets.** Music, games, movies and voice, one click away in the window and next to the clock.
 - **Your own curve.** Ten bands. Drag a point, scroll for its width or type a value. Save it as a profile.
-- **No distortion.** The level follows the curve, so a boost never clips.
+- **Room for every boost.** Luna lowers the overall level just enough to fit the curve.
 - **Battery.** Always in view, with a notice at 20 and 10 %.
 - **Microphone and headset.** Noise reduction, voice prompts, indicator light and output gain.
 - **Quiet by nature.** No account, no browser, no internet connection.
@@ -65,7 +65,7 @@ So far Luna has been tried on one headset.
 
 1. [Download LunaSetup.exe](https://github.com/capitalisming/Luna/releases/latest/download/LunaSetup.exe) and open it.
 2. Press **Install**.
-3. Plug in the receiver and turn on the headset.
+3. Close MOONDROP Hub and other headset apps, plug in the receiver and turn on the headset.
 
 Windows may say that it protected your PC, because Luna has no paid signature yet. If you downloaded it from this
 page, choose **More info**, then **Run anyway**.
