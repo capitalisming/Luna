@@ -163,9 +163,12 @@ public sealed class BandPlot : FrameworkElement
             dc.DrawEllipse(chosen ? accent : Ink("Panel"), outline, p, r, r);
             if (!Points[index].Enabled)
                 dc.DrawLine(outline, p - new Vector(6, -6), p + new Vector(6, -6));
-            if (chosen)
-                Label(Points[index].Db.ToString("+0.0;-0.0;0.0", Language.GetEquivalentCulture()) + (Language.IetfLanguageTag.StartsWith("ru", StringComparison.Ordinal) ? " дБ" : " dB"),
-                    p.X, p.Y - 22, Ink("Ink"));
+            if (!chosen) continue;
+            // The dashed line would strike the text through.
+            double y = p.Y - 22;
+            if (Math.Abs(y - Y(0)) < 12) y = Y(0) - 12;
+            Label(Points[index].Db.ToString("+0.0;-0.0;0.0", Language.GetEquivalentCulture()) + (Language.IetfLanguageTag.StartsWith("ru", StringComparison.Ordinal) ? " дБ" : " dB"),
+                p.X, y, Ink("Ink"));
         }
         dc.Pop();
     }

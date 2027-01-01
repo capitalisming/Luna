@@ -245,7 +245,82 @@ internal static class Stage3RegressionChecks
         Case("a Personalization switch that does not exist counts as on", () =>
             Require(DesktopHost.Personalization("Luna.Tests.NoSuchSwitch"), "off"));
         TextMenuCases(Case, window);
+        PointLabelCase(Case, window);
     }
+
+    // Everything a visual has drawn, in drawing order, in its own coordinates.
+    private static IEnumerable<(Drawing Drawing, Rect Bounds)> Drawn(Drawing drawing, Matrix transform)
+    {
+        if (drawing is DrawingGroup group)
+        {
+            if (group.Transform != null) transform = group.Transform.Value * transform;
+            foreach (var child in group.Children)
+                foreach (var next in Drawn(child, transform)) yield return next;
+        }
+        else yield return (drawing, Rect.Transform(drawing.Bounds, transform));
+    }
+
+    // What is wrong with the text of the selected point as drawn now, or null.
+    private static string? PointLabel(BandPlot plot, string unit)
+    {
+        var drawn = Drawn(VisualTreeHelper.GetDrawing(plot), Matrix.Identity).ToArray();
+        var dashed = drawn.Where(d => d.Drawing is GeometryDrawing { Pen.DashStyle.Dashes.Count: > 0, Geometry: LineGeometry }).ToArray();
+        // The selected marker is the last circle, and its text is all that is drawn after it.
+        int marker = Array.FindLastIndex(drawn, d => d.Drawing is GeometryDrawing { Geometry: EllipseGeometry });
+        Require(dashed.Length == 1 && marker >= 0, "no dashed zero line or no marker in the drawing");
+        var runs = drawn.Skip(marker + 1).Where(d => d.Drawing is GlyphRunDrawing).ToArray();
+        string value = string.Concat(runs.SelectMany(d => ((GlyphRunDrawing)d.Drawing).GlyphRun.Characters));
+        Require(value.EndsWith(unit, StringComparison.Ordinal), $"no text of the selected point, found '{value}'");
+        var text = runs.Aggregate(Rect.Empty, (all, d) => Rect.Union(all, d.Bounds));
+
+        var line = (LineGeometry)((GeometryDrawing)dashed[0].Drawing).Geometry;
+        double half = ((GeometryDrawing)dashed[0].Drawing).Pen.Thickness / 2;
+        var zero = new Rect(line.StartPoint, line.EndPoint);
+        zero.Inflate(0, half);
+        var dot = drawn[marker].Bounds;
+        string at = $"'{value}' at {text.Top:F1}..{text.Bottom:F1}";
+        if (text.IntersectsWith(zero)) return $"{at} touches the dashed line at {line.StartPoint.Y:F1}";
+        if (text.IntersectsWith(dot)) return $"{at} covers its marker at {dot.Top:F1}..{dot.Bottom:F1}";
+        return new Rect(plot.RenderSize).Contains(text) ? null :
+            $"{at}, {text.Left:F1}..{text.Right:F1}, leaves the plot of {plot.ActualWidth:F0}x{plot.ActualHeight:F0}";
+    }
+
+    private static void PointLabelCase(Action<string, Action> Case, Window window) =>
+        Case("the text of the selected point stays clear of the dashed zero line at every level", () =>
+        {
+            var motion = Motion.Enabled;
+            var wrong = new List<string>();
+            try
+            {
+                Motion.Enabled = () => false;
+                foreach (var (language, unit) in new[] { ("en", "dB"), ("ru", "дБ") })
+                {
+                    var ui = new Ui(window, language);
+                    ui.Load(Ui.Make(0));
+                    // Without the automatic preamp the point is drawn at the level that is typed in.
+                    ui.Field<CheckBox>("AutoPreamp").IsChecked = false;
+                    var plot = ui.Field<BandPlot>("Plot");
+                    var gain = ui.Field<TextBox>("Gain");
+                    foreach (var (width, height) in new[] { (640, 470), (1060, 620) })
+                    {
+                        window.Width = width;
+                        window.Height = height;
+                        ui.Flush();
+                        for (double level = -18; level <= 12; level += level is >= -8 and < 4 ? .5 : 2)
+                        {
+                            gain.Text = level.ToString(CultureInfo.InvariantCulture);
+                            gain.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, gain, ui.Editor)
+                            { RoutedEvent = Keyboard.LostKeyboardFocusEvent });
+                            ui.View.UpdateLayout();
+                            Require(plot.ResponseAt(2000) is var shown && Math.Abs(shown - level) < .01, $"the point is at {shown}, not {level}");
+                            if (PointLabel(plot, unit) is { } problem) wrong.Add($"{language} {width}x{height} {level} dB: {problem}");
+                        }
+                    }
+                }
+            }
+            finally { Motion.Enabled = motion; }
+            Require(wrong.Count == 0, $"{wrong.Count} levels, first: {wrong.FirstOrDefault()}");
+        });
 
     // Returns even if something keeps the dispatcher busy above Background priority, where Pump and Flush would hang.
     private static void Settle()
