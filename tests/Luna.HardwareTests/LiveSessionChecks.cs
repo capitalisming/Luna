@@ -173,6 +173,7 @@ internal static class LiveSessionChecks
             await Reject(() => { SoundProfiles.Import(broken); return Task.CompletedTask; }, Fault.Invalid, "broken profile");
 
         await RegressionsAsync();
+        await CableChecks.RunAsync();
         Console.WriteLine("Live session read, link check, changes, guards, restore and profiles passed.");
     }
 }

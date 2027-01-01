@@ -34,7 +34,8 @@ applied by the same rules. Luna and Equalizer APO files can be opened and saved.
 stages a draft and lists the lines that do not fit the headset.
 
 When Windows shows the headset on a USB cable instead of the receiver, Luna says so and asks to
-switch to the dongle. Cable and dongle at the same time has not been tested.
+switch to the dongle. It says the same when the dongle is plugged in too, because the headset leaves the radio link
+while it is on the cable.
 
 ## Rendering
 

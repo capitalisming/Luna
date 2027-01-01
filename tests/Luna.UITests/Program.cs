@@ -363,6 +363,7 @@ internal static class Program
             TabChecks.Run(window, Check);
             QuickPresetChecks.Run(window, Check);
             WiredChecks.Run(window, Check);
+            CableHostChecks.Run(window, Check);
             InstanceChecks.Run(Check);
             CurveGuardChecks.Run(window, Check);
             SettingsUiChecks.Run(window, Check);

@@ -14,7 +14,7 @@ public sealed class LiveBackend : ISoundBackend
     {
         await using var check = await inventory.OpenAsync(device, token).ConfigureAwait(false);
         await check.ReadAsync(token).ConfigureAwait(false);
-        return new LiveSession(new Receiver(), device, inventory);
+        return new LiveSession(new Receiver(), device, inventory, MoondropBackend.CabledAsync);
     }
 }
 
@@ -57,7 +57,8 @@ public static class SoundProfiles
     public static Curve Import(string json) => Decode(Gm01Profiles.Import(json).Equalizer);
 }
 
-internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDeviceBackend inventory) : ISoundSession
+internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDeviceBackend inventory,
+    Func<CancellationToken, Task<bool>>? cabled = null) : ISoundSession
 {
     private Guid? receiver;
     private Sound? confirmed;
@@ -133,9 +134,11 @@ internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDevi
         var sound = known == null ? levels : known with { Playback = levels.Playback, Microphone = levels.Microphone };
         var todo = new Queue<Part>([Part.Battery]);
         var missing = Missing(sound);
-        // A link check retries one setting that has not been read yet, a different one each time.
-        if (known == null) missing.ForEach(todo.Enqueue);
-        else if (missing.Count > 0) todo.Enqueue(missing[retry++ % missing.Count]);
+        // A headset that has just woken up answers a moment later, so the first link checks ask for everything
+        // that is missing. Later ones retry one setting, a different one each time.
+        if (known == null) retry = 0;
+        if (known == null || missing.Count > 0 && retry++ < 3) missing.ForEach(todo.Enqueue);
+        else if (missing.Count > 0) todo.Enqueue(missing[retry % missing.Count]);
 
         int? battery = null;
         async Task<bool> TryAsync(Gm01Reader reader, Part part, CancellationToken token)
@@ -187,6 +190,9 @@ internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDevi
             while (linked && todo.Count > 0 && failures < 3);
             result = linked
                 ? new(true, new(battery.HasValue ? Support.Supported : Support.Unknown), battery, Sound: sound == known ? known : sound)
+                // On a cable the headset leaves the radio link.
+                : cabled != null && await cabled(ct).ConfigureAwait(false)
+                ? new(null, new(), Sound: levels, Issue: Fault.Wired)
                 : new(false, new(), Sound: levels);
         }
         catch (DeviceException e) when (Unavailable(e.Fault))

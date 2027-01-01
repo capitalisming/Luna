@@ -42,6 +42,20 @@ Luna waits 15 ms. At 25 ms the eleven frames took about 0.35 s. The final code t
 the last frame left after 0.57 to 0.75 s and the readback finished after 2.0 to 2.2 s. After the restart the headset still held the preset's
 band frequencies although Luna sends no save command, so the EQ survived a power cycle once.
 
+Read-only trial of 0.3.0 on 2027-01-01, same unit, with the owner's consent. Firmware, ENC, all ten bands and the
+preamp were identical before and after it. Times are from Luna's log.
+
+| Event | Result |
+| --- | --- |
+| First connection | 2.9 s after the start |
+| Receiver removed for about 30 s | Noticed at once, connected 2.8 s after Windows saw it again |
+| Headset switched off and on | Link loss noticed, connected again by itself after 30 s |
+| Cable to the same PC beside the receiver | The headset left the radio link. After the cable was removed the link came back, but the first read returned no EQ. A later check read it |
+| Windows sleep (S3) for 50 s with Luna in the tray | Connected 2.8 s after waking |
+
+Since then Luna names the cable as the reason and repeats an incomplete read sooner. That change has only been tested
+in software.
+
 Use one Windows user session at a time. With fast user switching two copies of Luna can run in two
 sessions, and nothing serializes their queries.
 
@@ -81,9 +95,8 @@ model IDs only. Redact raw PnP output, serials, device paths and identifiers fro
    Never raise volume automatically or apply a profile at reconnect. Keep resets, flashing,
    bootloader entry, raw packet consoles and unknown registers outside this application.
 
-Physical unplug/replug, radio loss, simultaneous receivers and hardware sleep/resume have
-not been exercised in this inventory check. Verify them in a controlled session before
-claiming hardware reliability. See [device coverage](DEVICES.md).
+This inventory check does not exercise unplugging, radio loss or sleep. One session covered them once, see the
+read-only trial above. Two receivers at the same time have not been tried. See [device coverage](DEVICES.md).
 
 ## Shared HID access and experiments · 2026-12-31
 

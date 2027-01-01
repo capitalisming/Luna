@@ -22,6 +22,9 @@ public sealed class MoondropBackend : IDeviceBackend
                 .ToArray();
         }, token);
 
+    internal static Task<bool> CabledAsync(CancellationToken token) =>
+        Task.Run(() => OperatingSystem.IsWindows() && HidInventory.Scan(token).Any(p => p.Value == 1), token);
+
     /// <summary>A headset charging from this PC is a second device with one collection. The receiver controls it.</summary>
     internal static IEnumerable<KeyValuePair<uint, int>> Receivers(IEnumerable<KeyValuePair<uint, int>> found)
     {

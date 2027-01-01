@@ -21,7 +21,7 @@ internal sealed class DesktopHost : IDashboardHost
     private readonly Window window;
     private readonly DeviceController controller;
     private readonly DispatcherTimer monitor = new(DispatcherPriority.Background);
-    private int retries;
+    private int retries, early;
     private bool writing, failedWrite;
     private Task checking = Task.CompletedTask;
     private DeviceState? lastLogged;
@@ -61,7 +61,7 @@ internal sealed class DesktopHost : IDashboardHost
     {
         monitor.Stop();
         if (IsSimulator || closing || suspended || writing) return;
-        if (State.Status == Connection.Connected) await CheckAsync();
+        if (State.Status == Connection.Connected) { early++; await CheckAsync(); }
         else { retries++; await ScanAsync(); }
     }
 
@@ -120,13 +120,16 @@ internal sealed class DesktopHost : IDashboardHost
     private void Schedule()
     {
         monitor.Stop();
+        if (State.Status != Connection.Connected) early = 0;
         if (IsSimulator || closing || suspended || writing) return;
         if (State.Status == Connection.Connected)
         {
             retries = 0;
-            monitor.Interval = TimeSpan.FromSeconds(window.IsVisible ? 8 : 25);
+            bool missing = State.Confirmed?.Sound is { Firmware: null } or { Eq: null } or { Enc: null } or { Led: null }
+                or { Prompts: null } or { Gain: null };
+            monitor.Interval = TimeSpan.FromSeconds(missing && early < 3 ? 2 : window.IsVisible ? 8 : 25);
         }
-        else if (State.Error is Fault.LinkLost or Fault.Busy or Fault.Timeout or Fault.Read or Fault.Removed || (State.Error == Fault.Invalid && !failedWrite) ||
+        else if (State.Error is Fault.LinkLost or Fault.Busy or Fault.Timeout or Fault.Read or Fault.Removed || (State.Error == Fault.Wired && State.Identity?.CollectionCount > 1) || (State.Error == Fault.Invalid && !failedWrite) ||
             (State.Status == Connection.Disconnected && retries < 3))
             monitor.Interval = TimeSpan.FromSeconds(retries < 4 ? 3 : 15);
         else return;

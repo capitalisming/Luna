@@ -52,7 +52,7 @@ internal static class Words
         ["HighShelf"] = ("High shelf", "Верхняя полка", "高架"),
         ["ShelfQ"] = ("Lower Q to 1 or less before choosing a shelf.", "Для полки сначала уменьшите Q до 1 или ниже.", "选择搁架滤波器前，请先将 Q 值降到 1 或以下。"),
         ["Headroom"] = ("These boosts could distort. Turn on Auto or lower the preamp.", "Такие подъёмы могут дать искажения. Включите «Авто» или уменьшите предусиление.", "当前提升可能导致失真。请开启“自动”或降低前级增益。"),
-        ["EqUnavailable"] = ("Could not read the equalizer", "Не удалось прочитать эквалайзер", "无法读取均衡器"),
+        ["EqUnavailable"] = ("The equalizer has not been read yet, Luna will try again", "Эквалайзер ещё не прочитан, Luna попробует снова", "尚未读取均衡器，Luna 将重试"),
         ["ProfileNote"] = ("Save the curve on screen under a name, or open a Luna or Equalizer APO file. An opened file changes the sound only after you choose Apply.", "Сохраните кривую с экрана под своим именем или откройте файл Luna или Equalizer APO. Открытый файл изменит звук только после «Применить».", "可将当前曲线命名保存，或打开 Luna 或 Equalizer APO 文件。打开的文件只有在点击“应用”后才会改变声音。"),
         ["Rename"] = ("Rename", "Переименовать", "重命名"),
         ["NameTaken"] = ("This name is empty or already in use. Choose another one.", "Имя пустое или уже занято. Выберите другое.", "名称为空或已被使用，请换一个。"),
