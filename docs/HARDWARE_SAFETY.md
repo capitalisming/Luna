@@ -69,6 +69,13 @@ after readback, and the owner reported that each one moved. A separate read befo
 indicator, prompts, gain, EQ and preamp. Neither the effect of ENC on a recording nor the level difference between the
 gains was measured.
 
+Interrupted write of 0.3.0 on 2027-01-01, same unit, with the owner's consent, tried once. The receiver was removed right
+after Games was chosen. Luna reported an unknown result 42 ms after Windows lost the receiver. It kept that message and
+repeated nothing while the receiver was back for 22 s and removed again. After Refresh the headset held the complete
+Games curve, so the removal probably fell into the readback. The original curve was then applied from a file, and a
+separate read matched it, ENC, indicator, prompts and gain exactly. A curve that is only half written has not been seen
+on hardware. Those cases and the rollback are covered by the simulated faults only.
+
 Use one Windows user session at a time. With fast user switching two copies of Luna can run in two
 sessions, and nothing serializes their queries.
 
