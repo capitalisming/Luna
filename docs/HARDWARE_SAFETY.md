@@ -57,6 +57,12 @@ Since then Luna names the cable as the reason. The owner confirmed that on the s
 connected, Luna said so after 0.6 s and connected 5.5 s after the cable was gone. Luna also repeats an incomplete read
 sooner now. That has only been tested in software, because this time the first read was complete.
 
+EQ persistence trial of 0.3.0 on 2027-01-01, same unit, with the owner's consent. The owner applied Games in the window,
+then switched the headset off and on three times within a minute. Luna reconnected by itself each time and showed Games,
+which needs an exact match of all ten bands and the preamp. The original curve then came back from a file. A separate
+read matched the one before the trial exactly. Luna sends no save command, so the headset keeps the curve by itself.
+Not tried: a long time without power and an empty battery.
+
 Use one Windows user session at a time. With fast user switching two copies of Luna can run in two
 sessions, and nothing serializes their queries.
 
