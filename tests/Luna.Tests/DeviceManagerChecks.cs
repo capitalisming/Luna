@@ -15,7 +15,7 @@ internal static class DeviceManagerChecks
         public Sound Sound = NewSound();
         public bool Attached = true;
         public Fault Failure;
-        public TaskCompletionSource? ReadGate, SubmitGate;
+        public TaskCompletionSource? ReadGate, SubmitGate, CheckGate;
         public readonly TaskCompletionSource Submitted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool IgnoresCancellation, Nonsense;
         public int Opens, Open, Reads;
@@ -28,13 +28,14 @@ internal static class DeviceManagerChecks
     {
         public readonly List<Unit> Units = [.. units];
         public Exception? Failure;
+        public TaskCompletionSource? ScanGate;
         public int Scans;
 
-        public Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token)
+        public async Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token)
         {
             Interlocked.Increment(ref Scans);
-            return Failure != null ? Task.FromException<IReadOnlyList<DeviceIdentity>>(Failure)
-                : Task.FromResult<IReadOnlyList<DeviceIdentity>>([.. Units.Where(u => u.Attached).Select(u => u.Identity)]);
+            if (ScanGate != null) await ScanGate.Task.WaitAsync(token);
+            return Failure != null ? throw Failure : [.. Units.Where(u => u.Attached).Select(u => u.Identity)];
         }
 
         public Task<IDeviceSession> OpenAsync(DeviceIdentity device, CancellationToken token)
@@ -59,7 +60,12 @@ internal static class DeviceManagerChecks
             if (unit.ReadGate != null) await unit.ReadGate.Task.WaitAsync(token);
             return Now();
         }
-        public Task<Reading> CheckLinkAsync(CancellationToken token) => Task.FromResult(Now());
+        // Like a system call that cannot be interrupted.
+        public async Task<Reading> CheckLinkAsync(CancellationToken token)
+        {
+            if (unit.CheckGate != null) await unit.CheckGate.Task;
+            return Now();
+        }
         public Task<Reading> ReadCurveAsync(CancellationToken token) => Task.FromResult(Now());
         public async Task<Reading> SubmitAsync(Change change, CancellationToken token)
         {
@@ -276,6 +282,34 @@ internal static class DeviceManagerChecks
             await manager.RefreshAsync();
             Require(Of(manager, "b").State.Error == Fault.Uncertain && b.Opens == 1 && b.Changes.Count == 1, "cleared or repeated");
         });
+        foreach (bool attached in new[] { true, false })
+            await Case($"a refresh does not clear a failure that is newer than itself, attached {attached}", async () =>
+            {
+                var a = new Unit("a");
+                var hub = new Hub(a);
+                await using var manager = await StartAsync(hub);
+                hub.ScanGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                var search = manager.RefreshAsync();
+                await Until(() => hub.Scans == 2, "searching");
+                a.Failure = Fault.Timeout;
+                await manager.Active!.SubmitAsync(Enc(manager.Active));
+                (a.Failure, a.Attached) = (Fault.None, attached);
+                hub.ScanGate.SetResult();
+                await search;
+                Require(manager.State.Error == Fault.Uncertain && a.Opens == 1, "cleared: " + manager.State);
+                await manager.RefreshAsync();
+                Require(attached ? Connected(manager.Active!) : manager.Devices.Length == 0, "the next refresh has to clear it");
+            });
+        await Case("the failure of a device that becomes active because the other one is gone stays visible", async () =>
+        {
+            Unit a = new("a"), b = new("b");
+            await using var manager = await StartAsync(new(a, b));
+            b.Failure = Fault.Timeout;
+            await Of(manager, "b").SubmitAsync(Enc(Of(manager, "b")));
+            a.Attached = false;
+            await manager.RefreshAsync();
+            Require(manager.Active?.InstanceId == "b" && manager.State.Error == Fault.Uncertain && b.Opens == 1, manager.State.ToString());
+        });
         await Case("one failing device leaves the other usable", async () =>
         {
             Unit a = new("a") { Failure = Fault.Read }, b = new("b");
@@ -312,6 +346,28 @@ internal static class DeviceManagerChecks
             Require(manager.Active?.InstanceId == "z" && Connected(manager.Active), "not followed");
             await Until(() => a.Open == 0, "the old session is released");
         });
+        foreach (int times in new[] { 1, 2 })
+            await Case($"a device that returns {times} times waits until its first session is closed", async () =>
+            {
+                Unit a = new("a") { CheckGate = new(TaskCreationOptions.RunContinuationsAsynchronously) }, b = new("b");
+                await using var manager = await StartAsync(new(a, b));
+                var check = Of(manager, "a").CheckAsync();
+                for (int i = 0; i < times; i++)
+                {
+                    a.Attached = false;
+                    await manager.RefreshAsync(false);
+                    a.Attached = true;
+                    _ = manager.RefreshAsync(false);
+                    await Until(() => manager.Devices.Any(d => d.InstanceId == "a"), "listed again");
+                }
+                await Task.Delay(50);
+                var (opens, open) = (a.Opens, a.Open);
+                a.CheckGate.SetResult();
+                await check;
+                Require(opens == 1 && open == 1 && Connected(Of(manager, "b")), $"{open} sessions open at once");
+                await Until(() => Connected(Of(manager, "a")), "connected again");
+                Require(a is { Opens: 2, Open: 1 }, $"{a.Opens} opened, {a.Open} open");
+            });
         await Case("all devices removed", async () =>
         {
             Unit a = new("a"), b = new("b");

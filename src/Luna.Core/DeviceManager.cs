@@ -22,12 +22,13 @@ public sealed class ManagedDevice
     /// <summary>Shows how a change went wrong. Nobody but the user may clear that.</summary>
     internal bool Failed => State.Error is Fault.Uncertain or Fault.Restored or Fault.Invalid;
 
-    internal ManagedDevice(DeviceAdapter adapter, DeviceIdentity identity, TimeSpan? timeout, Action changed, Action<string> unexpected)
+    /// <param name="earlier">Ends when the sessions of the same device from before its removal are closed.</param>
+    internal ManagedDevice(DeviceAdapter adapter, DeviceIdentity identity, Task earlier, TimeSpan? timeout, Action changed, Action<string> unexpected)
     {
         Model = adapter.Model;
         Latest = identity;
-        scope = adapter.Backend is ISoundBackend ? new SoundScope(adapter.Backend, identity.InstanceId)
-            : new Scope(adapter.Backend, identity.InstanceId);
+        scope = adapter.Backend is ISoundBackend ? new SoundScope(adapter.Backend, identity.InstanceId, earlier)
+            : new Scope(adapter.Backend, identity.InstanceId, earlier);
         controller = new(scope, timeout);
         controller.Changed += changed;
         controller.Unexpected += unexpected;
@@ -64,7 +65,7 @@ public sealed class ManagedDevice
     internal Task StopAsync() => controller.DisposeAsync().AsTask();
 
     // Lets a controller see only its own device.
-    private class Scope(IDeviceBackend backend, string id) : IDeviceBackend
+    private class Scope(IDeviceBackend backend, string id, Task earlier) : IDeviceBackend
     {
         internal DeviceIdentity? Found;
 
@@ -74,11 +75,15 @@ public sealed class ManagedDevice
             return [.. (await backend.DiscoverAsync(token).ConfigureAwait(false)).Where(d => d.InstanceId == id)];
         }
 
-        public Task<IDeviceSession> OpenAsync(DeviceIdentity device, CancellationToken token) =>
-            device.InstanceId == id ? backend.OpenAsync(device, token) : throw new DeviceException(Fault.Invalid);
+        public async Task<IDeviceSession> OpenAsync(DeviceIdentity device, CancellationToken token)
+        {
+            if (device.InstanceId != id) throw new DeviceException(Fault.Invalid);
+            await earlier.WaitAsync(token).ConfigureAwait(false);
+            return await backend.OpenAsync(device, token).ConfigureAwait(false);
+        }
     }
 
-    private sealed class SoundScope(IDeviceBackend backend, string id) : Scope(backend, id), ISoundBackend;
+    private sealed class SoundScope(IDeviceBackend backend, string id, Task earlier) : Scope(backend, id, earlier), ISoundBackend;
 }
 
 /// <summary>Keeps one independent <see cref="ManagedDevice"/> per attached device and remembers which one the user chose.
@@ -91,6 +96,8 @@ public sealed class DeviceManager(DeviceRegistry registry, TimeSpan? timeout = n
     private View view = new([], null, new());
     private CancellationTokenSource? scan;
     private Task closing = Task.CompletedTask;
+    // Removed devices whose sessions are not closed yet, by InstanceId.
+    private readonly Dictionary<string, Task> leaving = [];
     private bool disposed;
 
     public ImmutableArray<ManagedDevice> Devices => Volatile.Read(ref view).Devices;
@@ -121,21 +128,23 @@ public sealed class DeviceManager(DeviceRegistry registry, TimeSpan? timeout = n
 
     /// <summary>Looks for devices, connects new and lost ones, drops removed ones. Devices that work, are being
     /// connected or show a failed change are left alone. With <paramref name="active"/> the active one is read again,
-    /// unless it is being written to.</summary>
+    /// unless it is being written to or a change has failed since this call.</summary>
     public Task RefreshAsync(bool active = true)
     {
         CancellationTokenSource ticket;
+        DeviceState? seen;
         lock (sync)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             scan?.Cancel();
             ticket = scan = new();
+            seen = view.Active?.State;
             if (view.Active == null) Volatile.Write(ref view, view with { Empty = new(Connection.Discovering) });
         }
-        return Task.Run(() => ScanAsync(ticket, active));
+        return Task.Run(() => ScanAsync(ticket, active, seen));
     }
 
-    private async Task ScanAsync(CancellationTokenSource ticket, bool active)
+    private async Task ScanAsync(CancellationTokenSource ticket, bool active, DeviceState? seen)
     {
         Task current = Task.CompletedTask;
         try
@@ -148,7 +157,7 @@ public sealed class DeviceManager(DeviceRegistry registry, TimeSpan? timeout = n
             {
                 if (scan != ticket) return;
                 scan = null;
-                current = Update(found, active);
+                current = Update(found, active, seen);
             }
             foreach (var error in found.Failed.Values)
                 if (error is not (DeviceException or OperationCanceledException or IOException or UnauthorizedAccessException))
@@ -160,14 +169,18 @@ public sealed class DeviceManager(DeviceRegistry registry, TimeSpan? timeout = n
     }
 
     // Returns the work of the active device. The others connect on their own and report through Changed.
-    private Task Update(Inventory found, bool active)
+    private Task Update(Inventory found, bool active, DeviceState? seen)
     {
+        // The user can only have dismissed the failure that was shown when the refresh was asked for.
+        bool Kept(ManagedDevice d) => d.Busy || d.Failed && !(active && d == view.Active && ReferenceEquals(d.State, seen));
         var identities = found.Found.ToDictionary(d => d.Identity.InstanceId);
         var kept = view.Devices.Where(d => identities.ContainsKey(d.InstanceId) || found.Failed.ContainsKey(d.Model.Id) ||
-            d.Busy || d.Failed && !(active && d == view.Active)).ToArray();
+            Kept(d)).ToArray();
         var gone = view.Devices.Except(kept).ToArray();
+        foreach (string id in leaving.Where(l => l.Value.IsCompleted).Select(l => l.Key).ToArray()) leaving.Remove(id);
         var added = identities.Values.Where(f => view.Devices.All(d => d.InstanceId != f.Identity.InstanceId))
-            .Select(f => new ManagedDevice(f.Adapter, f.Identity, timeout, Notify, Report)).ToArray();
+            .Select(f => new ManagedDevice(f.Adapter, f.Identity,
+                leaving.GetValueOrDefault(f.Identity.InstanceId, Task.CompletedTask), timeout, Notify, Report)).ToArray();
         ImmutableArray<ManagedDevice> all = [.. kept, .. added];
         var previous = view.Active;
         var chosen = previous != null && all.Contains(previous) ? previous
@@ -178,11 +191,13 @@ public sealed class DeviceManager(DeviceRegistry registry, TimeSpan? timeout = n
         var current = Task.CompletedTask;
         foreach (var device in all)
         {
-            if (active && device == chosen ? device.Busy : device.Settled) continue;
+            if (active && device == chosen ? Kept(device) : device.Settled) continue;
             var work = device.RefreshAsync(identities.TryGetValue(device.InstanceId, out var f) ? f.Identity : null);
             if (device == chosen) current = work;
         }
-        closing = Task.WhenAll([closing, .. gone.Select(d => d.StopAsync())]);
+        foreach (var device in gone)
+            leaving[device.InstanceId] = Task.WhenAll(leaving.GetValueOrDefault(device.InstanceId, Task.CompletedTask), device.StopAsync());
+        closing = Task.WhenAll([closing, .. gone.Select(d => leaving[d.InstanceId])]);
         var failure = found.Failed.Values.FirstOrDefault();
         Volatile.Write(ref view, new(all, chosen, failure == null ? new() : DeviceController.Failed(DeviceController.FaultOf(failure), null)));
         return current;
