@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>水月雨 GM-01 Pro 连接与 EQ 调节指南 | Luna</title>
+<meta name="description" content="在 Windows 11 上连接水月雨 GM01 Pro，选择预设并微调低音。了解 Luna 无法识别耳机时的排查方法，以及哪些设置需要 MOONDROP Hub。">
+<link rel="canonical" href="https://lunaeq.app/zh/guide/">
+<link rel="alternate" hreflang="en" href="https://lunaeq.app/guide/">
+<link rel="alternate" hreflang="ru" href="https://lunaeq.app/ru/guide/">
+<link rel="alternate" hreflang="zh-Hans" href="https://lunaeq.app/zh/guide/">
+<link rel="alternate" hreflang="x-default" href="https://lunaeq.app/guide/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Luna">
+<meta property="og:title" content="水月雨 GM-01 Pro 连接与 EQ 调节指南 | Luna">
+<meta property="og:description" content="在 Windows 11 上连接水月雨 GM01 Pro，选择预设并微调低音。了解 Luna 无法识别耳机时的排查方法，以及哪些设置需要 MOONDROP Hub。">
+<meta property="og:url" content="https://lunaeq.app/zh/guide/">
+<meta property="og:image" content="https://lunaeq.app/img/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("theme") || "light" } catch { }</script>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/style.css">
+<style>
+body{max-width:46rem;margin:auto;padding:0 1.25rem 4rem}
+nav{position:static;display:flex;align-items:center;padding:1.5rem 0;gap:1.1rem}
+nav a:first-child{margin-right:auto;color:var(--ink);letter-spacing:.08em}
+h1{font-size:clamp(2rem,5vw,3.15rem);line-height:1.17;margin:3rem 0 1rem}
+h2{font-size:clamp(1.5rem,3vw,2rem)}
+section{border-top:1px solid var(--line);margin-top:2.3rem;padding-top:2rem}
+p{margin:1rem 0;text-wrap:pretty}
+main>a{display:inline-block;margin-top:2rem}
+nav a[aria-current]::after{content:"";display:block;background:var(--sun);width:.32rem;height:.32rem;border-radius:50%;margin:0 auto -.32rem}
+</style></head>
+<body>
+<a class="skip" href="#content">跳到正文</a>
+<nav><a href="/zh/">← Luna</a><a lang="en" hreflang="en" href="/guide/">EN</a><a lang="ru" hreflang="ru" href="/ru/guide/">RU</a><a lang="zh-Hans" hreflang="zh-Hans" href="/zh/guide/" aria-current="page">中文</a></nav>
+<main id="content">
+<h1>水月雨 GM-01 Pro 连接与调音指南</h1>
+<p>Luna 可在 Windows 11 上离线使用。MOONDROP GM-01 Pro（也写作 GM01 Pro）会保存均衡器设置，调好后即可关闭软件。</p>
+<section><h2>连接接收器</h2><p>关闭 MOONDROP Hub 网页，插入 2.4 GHz USB 接收器，打开耳机，再启动 Luna。等到显示电量后再调节。</p><p>有声音但 Luna 找不到耳机？请先确认连接方式。蓝牙和 USB 线都无法提供 Luna 所需的控制通道。拔下接收器再插回，等待耳机重新连接。</p><p>如果只能查看设置，请检查固件版本。目前仅在固件 1.5.3 上开放写入功能，测试使用了一台耳机。</p></section>
+<section><h2>选择预设</h2><p>用舒适的音量播放一段熟悉的音乐。尽量保持听感音量一致，逐个对比各预设和关闭 EQ 时的效果。</p><p>音乐预设略微提升 50 Hz 和 2 kHz 附近的频段。游戏预设降低低音，让细微的声音更容易分辨。电影预设突出深低音和对白。人声预设侧重 1 至 4 kHz 的语音频段。</p></section>
+<section><h2>微调单个频段</h2><p>选中曲线上的一个点。频率决定调节位置，增益决定调节幅度。对于峰值滤波器，Q 值越高，影响的频段越窄。</p><p>例如，如果音乐预设的底鼓太重，可以把最接近 50 Hz 的频段降低 1 dB，再听一遍同一片段。保留自动前级增益，为信号留出余量。将结果另存为新配置。</p></section>
+<section><h2>Luna 和 MOONDROP Hub 怎么选？</h2><p>使用 Luna 可以离线调节十段 EQ、导入 Equalizer APO 文件、查看电量和开启麦克风降噪。应用导入的曲线前，请先查看哪些滤波器被跳过。</p><p>更新固件、调节提示音音量或选择低输出增益时，请使用 Hub。切换前先关闭另一个应用，以免互相覆盖设置。</p><p><a href="https://github.com/capitalisming/Luna/blob/main/docs/HUB_COMPARISON.md">在 GitHub 上查看功能对比 ↗</a></p></section>
+<a href="/zh/">下载 Windows 11 版 Luna →</a>
+</main></body></html>

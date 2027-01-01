@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Как настроить MOONDROP GM-01 Pro и эквалайзер в Windows 11</title>
+<meta name="description" content="Как подключить GM01 Pro по донглу 2,4 ГГц, выбрать пресет и настроить бас. Что делать, если Luna не видит наушники, и когда понадобится MOONDROP Hub.">
+<link rel="canonical" href="https://lunaeq.app/ru/guide/">
+<link rel="alternate" hreflang="en" href="https://lunaeq.app/guide/">
+<link rel="alternate" hreflang="ru" href="https://lunaeq.app/ru/guide/">
+<link rel="alternate" hreflang="zh-Hans" href="https://lunaeq.app/zh/guide/">
+<link rel="alternate" hreflang="x-default" href="https://lunaeq.app/guide/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Luna">
+<meta property="og:title" content="Как настроить MOONDROP GM-01 Pro и эквалайзер в Windows 11">
+<meta property="og:description" content="Как подключить GM01 Pro по донглу 2,4 ГГц, выбрать пресет и настроить бас. Что делать, если Luna не видит наушники, и когда понадобится MOONDROP Hub.">
+<meta property="og:url" content="https://lunaeq.app/ru/guide/">
+<meta property="og:image" content="https://lunaeq.app/img/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("theme") || "light" } catch { }</script>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/style.css">
+<style>
+body{max-width:46rem;margin:auto;padding:0 1.25rem 4rem}
+nav{position:static;display:flex;align-items:center;padding:1.5rem 0;gap:1.1rem}
+nav a:first-child{margin-right:auto;color:var(--ink);letter-spacing:.08em}
+h1{font-size:clamp(2rem,5vw,3.15rem);line-height:1.17;margin:3rem 0 1rem}
+h2{font-size:clamp(1.5rem,3vw,2rem)}
+section{border-top:1px solid var(--line);margin-top:2.3rem;padding-top:2rem}
+p{margin:1rem 0;text-wrap:pretty}
+main>a{display:inline-block;margin-top:2rem}
+nav a[aria-current]::after{content:"";display:block;background:var(--sun);width:.32rem;height:.32rem;border-radius:50%;margin:0 auto -.32rem}
+</style></head>
+<body>
+<a class="skip" href="#content">К содержанию</a>
+<nav><a href="/ru/">← Luna</a><a lang="en" hreflang="en" href="/guide/">EN</a><a lang="ru" hreflang="ru" href="/ru/guide/" aria-current="page">RU</a><a lang="zh-Hans" hreflang="zh-Hans" href="/zh/guide/">中文</a></nav>
+<main id="content">
+<h1>Как настроить GM-01 Pro в Windows 11</h1>
+<p>Luna работает без интернета. Наушники MOONDROP GM-01 Pro (GM01 Pro) запоминают настройки эквалайзера, поэтому после настройки программу можно закрыть.</p>
+<section><h2>Подключение</h2><p>Закройте вкладку MOONDROP Hub. Вставьте USB-донгл 2,4 ГГц, включите наушники и откройте Luna. Перед настройкой дождитесь, пока появится уровень заряда.</p><p>Если звук есть, а Luna не видит наушники, проверьте способ подключения. По Bluetooth и USB-кабелю управление недоступно. Выньте донгл, вставьте его снова и дождитесь восстановления связи.</p><p>Если настройки видны, но изменить их нельзя, проверьте прошивку. Запись доступна только на версии 1.5.3. Пока мы проверили её на одном экземпляре.</p></section>
+<section><h2>Выбор пресета</h2><p>Включите знакомый фрагмент на комфортной громкости. Сравните каждый пресет с выключенным эквалайзером, стараясь сохранить одинаковую громкость на слух.</p><p>«Музыка» слегка поднимает бас около 50 Гц и добавляет выразительности в районе 2 кГц. «Игры» приглушают бас, чтобы легче было различать тихие звуки. «Фильмы» подчёркивают глубокий бас и диалоги. «Голос» выделяет речь в диапазоне от 1 до 4 кГц.</p></section>
+<section><h2>Настройка полосы</h2><p>Выберите точку на графике. Частота задаёт центр изменения, усиление — его величину. У пикового фильтра чем выше добротность Q, тем уже затронутый диапазон.</p><p>Если в «Музыке» слишком сильно звучит бас-барабан, убавьте на 1 дБ полосу, ближайшую к 50 Гц. Ещё раз послушайте тот же фрагмент. Оставьте автоматическое предусиление, чтобы сохранить запас по уровню. Сохраните результат в отдельный профиль.</p></section>
+<section><h2>Luna или MOONDROP Hub?</h2><p>В Luna можно без браузера настроить 10 полос EQ, открыть файл Equalizer APO, проверить заряд и включить шумоподавление микрофона. Перед применением импортированной кривой проверьте, какие фильтры программа пропустила.</p><p>Для обновления прошивки, настройки громкости подсказок и выбора низкого уровня выходного усиления понадобится Hub. Закрывайте одну программу перед запуском другой, чтобы они не перезаписали настройки друг друга.</p><p><a href="https://github.com/capitalisming/Luna/blob/main/docs/HUB_COMPARISON.md">Сравнение функций на GitHub ↗</a></p></section>
+<a href="/ru/">Скачать Luna для Windows 11 →</a>
+</main></body></html>
