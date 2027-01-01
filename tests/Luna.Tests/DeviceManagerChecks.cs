@@ -43,15 +43,15 @@ internal static class DeviceManagerChecks
             var unit = Units.Single(u => u.Identity.InstanceId == device.InstanceId);
             Interlocked.Increment(ref unit.Opens);
             Interlocked.Increment(ref unit.Open);
-            return Task.FromResult<IDeviceSession>(new Session(unit));
+            return Task.FromResult<IDeviceSession>(new Session(unit, device));
         }
     }
 
-    private sealed class Session(Unit unit) : ISoundSession
+    private sealed class Session(Unit unit, DeviceIdentity identity) : ISoundSession
     {
         private bool closed;
         private Reading Now() => closed ? throw new InvalidOperationException("closed session used")
-            : !unit.Attached ? throw new DeviceException(Fault.Removed) : unit.Failure != Fault.None ? throw new DeviceException(unit.Failure)
+            : !unit.Attached || unit.Identity != identity ? throw new DeviceException(Fault.Removed) : unit.Failure != Fault.None ? throw new DeviceException(unit.Failure)
             : new(true, DeviceCapabilities.Of(unit.Sound, unit.Sound.Firmware == "1.5.3"), 50, Sound: unit.Sound);
 
         public async Task<Reading> ReadAsync(CancellationToken token)
@@ -390,7 +390,20 @@ internal static class DeviceManagerChecks
         await Case("a key shared by two units identifies neither", async () =>
         {
             await using var manager = await StartAsync(new(new Unit("a", key: "K"), new Unit("b", key: "K")));
-            Require(manager.Devices.All(d => d.Identity.StableKey == null), "ambiguous key kept");
+            Require(manager.Devices.All(d => d.StableKey == null), "ambiguous key kept");
+        });
+        await Case("a key becomes ambiguous when its double arrives and returns when it leaves", async () =>
+        {
+            Unit a = new("a", key: "K"), b = new("b", key: "K") { Attached = false };
+            await using var manager = await StartAsync(new(a, b));
+            Require(manager.Active!.StableKey == "K", "alone");
+            b.Attached = true;
+            await manager.RefreshAsync(false);
+            await Until(() => manager.Devices.Length == 2 && manager.Devices.All(Connected), "both connect");
+            Require(manager.Devices.All(d => d.StableKey == null) && a.Opens == 1, "together");
+            b.Attached = false;
+            await manager.RefreshAsync(false);
+            Require(manager.Active!.StableKey == "K" && a.Opens == 1, "alone again");
         });
         await Case("a device claimed by two models is opened by neither", async () =>
         {

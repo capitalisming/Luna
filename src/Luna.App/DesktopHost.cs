@@ -384,7 +384,7 @@ internal sealed class DesktopHost : IDashboardHost
     }
 
     private DeviceSettings? SettingsOf(ManagedDevice device) =>
-        device.Identity.StableKey is { } key ? data.Devices?.FirstOrDefault(s => s.Key == key) : null;
+        device.StableKey is { } key ? data.Devices?.FirstOrDefault(s => s.Key == key) : null;
     private string NameOf(ManagedDevice device) => SettingsOf(device)?.Name ?? device.Model.Name;
 
     /// <summary>The name and the battery alert of the active device.</summary>
@@ -409,7 +409,7 @@ internal sealed class DesktopHost : IDashboardHost
     public Task ConfigureDeviceAsync(string instanceId, string? name, bool? lowBattery)
     {
         if (closing || manager.Devices.FirstOrDefault(d => d.InstanceId == instanceId) is not { } device) return Task.CompletedTask;
-        if (device.Identity.StableKey is not { } key) throw new DeviceException(Fault.Unsupported);
+        if (device.StableKey is not { } key) throw new DeviceException(Fault.Unsupported);
         var settings = new DeviceSettings(key, device.Model.Id, string.IsNullOrWhiteSpace(name) ? null : name.Trim(), lowBattery);
         if (!LocalStore.Valid(settings)) throw new DeviceException(Fault.Invalid);
         var others = (data.Devices ?? []).Where(d => d.Key != key).ToArray();

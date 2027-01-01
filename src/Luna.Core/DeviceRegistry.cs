@@ -2,8 +2,11 @@ using System.Collections.Immutable;
 
 namespace Luna.Core;
 
+/// <summary>A device as its adapter described it. Key is its StableKey, or null if another device has the same one.</summary>
+internal sealed record FoundDevice(DeviceAdapter Adapter, DeviceIdentity Identity, string? Key);
+
 /// <summary>What one scan found. Models whose scan failed say nothing about their devices.</summary>
-internal sealed record Inventory(ImmutableArray<(DeviceAdapter Adapter, DeviceIdentity Identity)> Found,
+internal sealed record Inventory(ImmutableArray<FoundDevice> Found,
     ImmutableDictionary<string, Exception> Failed);
 
 /// <summary>The fixed list of supported models. Immutable, so any thread may use it.</summary>
@@ -41,8 +44,8 @@ public sealed class DeviceRegistry
         // A key that two devices share identifies neither.
         var shared = clear.Where(d => d.Identity.StableKey != null).GroupBy(d => d.Identity.StableKey)
             .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
-        return new([.. clear.Select(d => shared.Contains(d.Identity.StableKey)
-                ? (d.Adapter, d.Identity with { StableKey = null }) : d)],
+        return new([.. clear.Select(d => new FoundDevice(d.Adapter, d.Identity,
+                shared.Contains(d.Identity.StableKey) ? null : d.Identity.StableKey))],
             scans.Where(s => s.Item3 != null).ToImmutableDictionary(s => s.Item1.Model.Id, s => s.Item3!));
     }
 }

@@ -9,11 +9,15 @@ public sealed class ManagedDevice
     private readonly DeviceController controller;
     private readonly Scope scope;
     internal DeviceIdentity Latest;
+    private string? stableKey;
 
     public DeviceModel Model { get; }
     public string InstanceId => Latest.InstanceId;
     /// <summary>The current identity, also while the device is not connected.</summary>
     public DeviceIdentity Identity => State.Identity ?? Latest;
+    /// <summary>Finds the user's settings of this unit. Null while another attached device has the same key, so use this
+    /// one and not the key in <see cref="Identity"/>.</summary>
+    public string? StableKey { get => Volatile.Read(ref stableKey); internal set => Volatile.Write(ref stableKey, value); }
     public DeviceState State => controller.State;
     internal bool Busy => State is { Saving: true } or { Pending: not null };
     /// <summary>A search leaves it alone: it works, is being connected, or shows how a change went wrong.</summary>
@@ -120,7 +124,7 @@ public sealed class DeviceManager(DeviceRegistry registry, TimeSpan? timeout = n
         {
             if (disposed || view.Devices.FirstOrDefault(d => d.InstanceId == instanceId) is not { } device) return false;
             Volatile.Write(ref view, view with { Active = device });
-            Preferred = device.Identity.StableKey;
+            Preferred = device.StableKey;
         }
         Notify();
         return true;
@@ -182,9 +186,11 @@ public sealed class DeviceManager(DeviceRegistry registry, TimeSpan? timeout = n
             .Select(f => new ManagedDevice(f.Adapter, f.Identity,
                 leaving.GetValueOrDefault(f.Identity.InstanceId, Task.CompletedTask), timeout, Notify, Report)).ToArray();
         ImmutableArray<ManagedDevice> all = [.. kept, .. added];
+        foreach (var device in all)
+            if (identities.TryGetValue(device.InstanceId, out var present)) device.StableKey = present.Key;
         var previous = view.Active;
         var chosen = previous != null && all.Contains(previous) ? previous
-            : all.FirstOrDefault(d => d.Latest.StableKey is { } key && key == Preferred)
+            : all.FirstOrDefault(d => d.StableKey is { } key && key == Preferred)
             ?? all.FirstOrDefault(d => d.Model.Id == previous?.Model.Id) ?? all.FirstOrDefault();
 
         // Started before it is published, so nobody sees a new device as disconnected first.
