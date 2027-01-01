@@ -2,6 +2,53 @@ using System.Diagnostics;
 using Luna.Core;
 using Luna.Devices.Moondrop;
 
+if (args is ["--offline"] or ["--battery-once"])
+{
+    ProtocolChecks.Run();
+    await ProtocolChecks.CheckExchangeAsync();
+    if (args[0] == "--offline") { AudioChecks.Run(); return 0; }
+    if (!OperatingSystem.IsWindows()) return 77;
+    try
+    {
+        Console.WriteLine($"Single battery observation: {await BatteryProbe.OnceAsync(CancellationToken.None)}%");
+        return 0;
+    }
+    catch (DeviceException ex)
+    {
+        Console.WriteLine($"Observation unavailable: {ex.Fault}");
+        return 1;
+    }
+}
+
+if (args is ["--audio"] && OperatingSystem.IsWindows())
+{
+    try
+    {
+        Console.WriteLine(await WindowsAudio.ReadAsync(CancellationToken.None));
+        return 0;
+    }
+    catch (DeviceException ex)
+    {
+        Console.WriteLine($"Core Audio unavailable: {ex.Fault}");
+        return 1;
+    }
+}
+
+if (args is ["--descriptors"] && OperatingSystem.IsWindows())
+{
+    try
+    {
+        foreach (var c in HidInventory.Inspect(CancellationToken.None))
+            Console.WriteLine($"{c.Descriptor.Page:X4}:{c.Descriptor.Usage:X4} {c.Descriptor}");
+        return 0;
+    }
+    catch (DeviceException ex)
+    {
+        Console.WriteLine($"Descriptors unavailable: {ex.Fault}");
+        return 1;
+    }
+}
+
 if (args is not ["--inventory"] || !OperatingSystem.IsWindows())
 {
     Console.WriteLine("Skipped. Pass --inventory on Windows for passive PnP discovery only.");

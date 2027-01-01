@@ -43,3 +43,29 @@ model IDs only. Redact raw PnP output, serials, device paths and identifiers fro
 Physical unplug/replug, radio loss, simultaneous receivers and hardware sleep/resume have
 not been exercised in this inventory check. Verify them in a controlled session before
 claiming hardware reliability. See [device coverage](DEVICES.md).
+
+## Operator diagnostics and test report · 2026-12-31
+
+The flags below belong to Luna.HardwareTests. Run from the solution root using dotnet run --project tests/Luna.HardwareTests -c Release -- followed by exactly one flag.
+
+| Flag | Scope | Result |
+|---|---|---|
+| --offline | Synthetic reports, mock stream, filters, response benchmark | Passed without device I/O |
+| --inventory | PnP only | One candidate, four collections, LinkUnknown, 24.8 and 63.4 ms in two runs |
+| --descriptors | Explicit metadata inspection | Direct open denied, Windows Raw Input capabilities available for all four |
+| --audio | Explicit read of matching Windows endpoint levels | Stereo 52%, mono mic 92%, both unmuted |
+| --battery-once | Exclusive operator experiment, no automatic retry | One authorized attempt ended Busy. No valid sample |
+
+### Narrow allowlist
+
+The battery probe is internal to diagnostics. Require fresh operator consent for a new attempt, one known GM01 Pro receiver, the application in simulator mode or closed and Hub and other clients closed. No administrator rights requested. Denial or sharing violation maps to Busy. The previous result does not identify which process or security boundary prevented access. Do not relax sharing or try another collection.
+
+Only MI_03, revision 0100, one parent, one container, four collections and a unique 000C/0001 matching both 64-byte arrays under IDs 4B and 54 are eligible. Revalidate the exclusive handle and clear its pending input queue. The sole request uses ID 4B, family 80, battery command 27 and zero payload length with zero padding. No feature traffic or setting command. Accept one 64-byte input with the same ID, family and command, six payload bytes, marker 1 at offset 8 and percentage 0..100 at offset 9. Offsets include ID. Other bytes have unknown semantics. Do not infer charging or offline status. This is community evidence, not local readback. There is no proven nonce. Queue clearing cannot rule out every delayed response.
+
+One operation at a time, two-second cooperative deadline, no retry, no raw logging. Synchronous OS calls may outlast cancellation. Treat every error as an unknown reading. The queue-clear refinement and final transport exchange were tested offline only after the single attempt. No extra device request was made.
+
+### Validation and remaining work
+
+Windows 11, SDK 11.0.101, Release x64 host. Clean build and 37 Core tests. Synthetic checks covered malformed headers, lengths, marker, percentage, ambiguous selection, wrong revision, missing output, cancellation before dispatch and after response, short reads and single submission. DSP tests covered 44.1/48/96/192 kHz, pass filters, notch, shelves, Q limits, disabled bands, overlap, preamp and independent impulse DFT. Three warm 100-plot runs with 10 active peaks and 512 samples averaged 0.47–0.63 ms per plot, 49,712 managed bytes per plot. Reuse results on unchanged input. No background polling.
+
+No settings changed, no restoration required. The next controlled test is a fresh one-shot charge read in a Windows session with HID access, followed in separate windows by Hub comparison and a headset-off control. Never run both clients concurrently. Identify a reliable live-link discriminator before changing production support. Hotplug, multiple physical receivers, radio loss, suspend, long-run CPU, power draw, firmware differences, DSP write/readback and Hub parity remain unverified. No firmware, reset, playback, recording or volume experiments were performed.

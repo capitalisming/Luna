@@ -7,7 +7,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Luna.Devices.Moondrop;
 
-internal static class HidInventory
+internal static partial class HidInventory
 {
     // Only the observed USB interface is recognized. Never infer capabilities from a usage page.
     private const string HidId = @"HID\VID_35D8&PID_0133&MI_03";
@@ -21,7 +21,7 @@ internal static class HidInventory
 
     // Every top-level HID collection has its own devnode. Group by their common USB
     // interface parent. A DEVINST is ephemeral, never a serial or a persisted profile key.
-    internal static Dictionary<uint, int> Scan(CancellationToken token)
+    internal static Dictionary<uint, int> Scan(CancellationToken token, List<CollectionInfo>? details = null)
     {
         token.ThrowIfCancellationRequested();
         HidD_GetHidGuid(out Guid hid);
@@ -45,7 +45,10 @@ internal static class HidInventory
             if (Removed(result)) continue;
             CheckResult(result);
             if (ReadIds(parent, ref buffer).Contains(ParentId, StringComparer.OrdinalIgnoreCase))
+            {
                 counts[parent] = counts.GetValueOrDefault(parent) + 1;
+                details?.Add(Describe(set, ref info, in hid));
+            }
         }
     }
 
