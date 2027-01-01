@@ -53,8 +53,9 @@ preamp were identical before and after it. Times are from Luna's log.
 | Cable to the same PC beside the receiver | The headset left the radio link. After the cable was removed the link came back, but the first read returned no EQ. A later check read it |
 | Windows sleep (S3) for 50 s with Luna in the tray | Connected 2.8 s after waking |
 
-Since then Luna names the cable as the reason and repeats an incomplete read sooner. That change has only been tested
-in software.
+Since then Luna names the cable as the reason. The owner confirmed that on the same day: started with cable and receiver
+connected, Luna said so after 0.6 s and connected 5.5 s after the cable was gone. Luna also repeats an incomplete read
+sooner now. That has only been tested in software, because this time the first read was complete.
 
 Use one Windows user session at a time. With fast user switching two copies of Luna can run in two
 sessions, and nothing serializes their queries.
