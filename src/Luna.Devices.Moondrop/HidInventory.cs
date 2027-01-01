@@ -80,10 +80,10 @@ internal static partial class HidInventory
 
     private static void CheckResult(uint result)
     {
-        if (result != 0) throw new DeviceException(result == 0x33 ? Fault.Busy : Fault.Read);
+        if (result != 0) throw new DeviceException(Fault.Read);
     }
 
-    private static DeviceException LastError(int error) => new(error is 5 or 32 ? Fault.Busy : Fault.Read);
+    private static DeviceException LastError(int error) => new(Gm01Reader.MapError(error));
 
     [StructLayout(LayoutKind.Sequential)]
     private struct DeviceInfo

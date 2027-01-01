@@ -2,7 +2,7 @@
 
 ## Current boundary
 
-The production backend reads Windows PnP metadata only. The application never opens
+The default backend reads Windows PnP metadata only. The default app composition never opens
 a HID collection, sends an output report, requests a feature report or changes system
 audio. `ApplyAsync` rejects all settings. A USB match provides no authorization to
 send a command. The simulator has its own model and transport.
@@ -31,7 +31,7 @@ model IDs only. Redact raw PnP output, serials, device paths and identifiers fro
    covering malformed, stale, unrelated, missing and out-of-range responses. Never infer
    a fresh value from silence, transport presence or a successful write alone.
 3. Separate status reads from changes and require explicit opt-in for each test group.
-   Coordinate one operator and exclusive access to the verified interface. Stop if another
+   Coordinate one operator and a single control client with shared OS access. Stop if another
    process owns it. Keep hardware I/O out of CI. The passive check above exercises no I/O
    against a HID handle.
 4. Serialize requests. Bound time and size. Cancel on removal, suspend or session change.
@@ -44,28 +44,45 @@ Physical unplug/replug, radio loss, simultaneous receivers and hardware sleep/re
 not been exercised in this inventory check. Verify them in a controlled session before
 claiming hardware reliability. See [device coverage](DEVICES.md).
 
-## Operator diagnostics and test report · 2026-12-31
+## Shared HID access and experiments · 2026-12-31
 
-The flags below belong to Luna.HardwareTests. Run from the solution root using dotnet run --project tests/Luna.HardwareTests -c Release -- followed by exactly one flag.
+### Resolving Busy
 
-| Flag | Scope | Result |
-|---|---|---|
-| --offline | Synthetic reports, mock stream, filters, response benchmark | Passed without device I/O |
-| --inventory | PnP only | One candidate, four collections, LinkUnknown, 24.8 and 63.4 ms in two runs |
-| --descriptors | Explicit metadata inspection | Direct open denied, Windows Raw Input capabilities available for all four |
-| --audio | Explicit read of matching Windows endpoint levels | Stereo 52%, mono mic 92%, both unmuted |
-| --battery-once | Exclusive operator experiment, no automatic retry | One authorized attempt ended Busy. No valid sample |
+The same --access executable examined the same MI_03 Col03 collection on Windows. Each open is scoped to one iteration and closed before the next. The original File.OpenHandle call was repeated independently of CreateFileW. The probe performs no report I/O.
 
-### Narrow allowlist
+| Open mode | AppContainer token 1 | Ordinary desktop token 0 |
+|---|---:|---:|
+| Metadata only, shared, first and last | 5 | 0 |
+| Read, shared | 5 | 0 |
+| Read, exclusive | 5 | 32 |
+| Duplex, exclusive | 5 | 32 |
+| Duplex, shared, asynchronous and synchronous | 5 | 0 |
+| Original .NET exclusive open, HRESULT | 0x80070005 | 0x80070020 |
 
-The battery probe is internal to diagnostics. Require fresh operator consent for a new attempt, one known GM01 Pro receiver, the application in simulator mode or closed and Hub and other clients closed. No administrator rights requested. Denial or sharing violation maps to Busy. The previous result does not identify which process or security boundary prevented access. Do not relax sharing or try another collection.
+[Win32 errors](https://learn.microsoft.com/windows/win32/debug/system-error-codes--0-499-) distinguish permission denial (5) from sharing violation (32). The harness was access restricted. In desktop PowerShell the exclusive mode conflicted with an existing open. These measurements do not identify its owner. No evidence required blaming Hub, closing other processes forcibly, elevating permissions or changing drivers. The selected collection was correct. A normal [shared open](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew) succeeded with asynchronous I/O. The v1 fault enum has no permission-denied member, so error 5 becomes Read with the numeric code available in diagnostics. Error 32 remains Busy.
 
-Only MI_03, revision 0100, one parent, one container, four collections and a unique 000C/0001 matching both 64-byte arrays under IDs 4B and 54 are eligible. Revalidate the exclusive handle and clear its pending input queue. The sole request uses ID 4B, family 80, battery command 27 and zero payload length with zero padding. No feature traffic or setting command. Accept one 64-byte input with the same ID, family and command, six payload bytes, marker 1 at offset 8 and percentage 0..100 at offset 9. Offsets include ID. Other bytes have unknown semantics. Do not infer charging or offline status. This is community evidence, not local readback. There is no proven nonce. Queue clearing cannot rule out every delayed response.
+### Operational boundary
 
-One operation at a time, two-second cooperative deadline, no retry, no raw logging. Synchronous OS calls may outlast cancellation. Treat every error as an unknown reading. The queue-clear refinement and final transport exchange were tested offline only after the single attempt. No extra device request was made.
+One authorized operator, one receiver, Hub and other configuration tools closed. Shared read/write access is necessary because even a query uses an output report. Check a unique matching layout, container and USB parent, then revalidate the opened handle. A process gate and Windows session semaphore serialize Luna clients. They cannot exclude independent third-party clients. Flush pending input on this handle before the operation. Check report ID, operation, command, length, index and value ranges. No transaction nonce is known. A delayed identical reply cannot be excluded completely. Abort malformed or unrelated replies without resending. Each query has a two-second deadline and the operation has twelve seconds. Synchronous OS calls may outlast cancellation. Dispose the stream and handle on every exit. No automatic polling.
 
-### Validation and remaining work
+Run the hardware test DLL in standard desktop PowerShell. Do not use admin rights. Only --offline belongs in automated testing. The following are separate operator actions.
 
-Windows 11, SDK 11.0.101, Release x64 host. Clean build and 37 Core tests. Synthetic checks covered malformed headers, lengths, marker, percentage, ambiguous selection, wrong revision, missing output, cancellation before dispatch and after response, short reads and single submission. DSP tests covered 44.1/48/96/192 kHz, pass filters, notch, shelves, Q limits, disabled bands, overlap, preamp and independent impulse DFT. Three warm 100-plot runs with 10 active peaks and 512 samples averaged 0.47–0.63 ms per plot, 49,712 managed bytes per plot. Reuse results on unchanged input. No background polling.
+| Flag | Scope |
+|---|---|
+| --access | Open/close matrix with raw error codes, no reports |
+| --inventory / --descriptors / --audio | Passive PnP / parsed capabilities / endpoint scalar and mute read |
+| --link / --battery-once / --status | Radio / one battery read gated by radio / opt-in DeviceController |
+| --firmware / --enc | Version / dual microphone noise reduction flag |
+| --dsp-read | Link, ten bands, preamp and final link check |
+| --reconnect | Compare snapshots across actual removal and insertion using the same controller. Stop audio first. Follow UNPLUG and REINSERT. The test needs a stable absence, then waits ten seconds for link recovery. |
+| --trial-1082 | Separate, interactive, one-time consent required. Already completed on the reference unit. Never include in unattended tests. |
 
-No settings changed, no restoration required. The next controlled test is a fresh one-shot charge read in a Windows session with HID access, followed in separate windows by Hub comparison and a headset-off control. Never run both clients concurrently. Identify a reliable live-link discriminator before changing production support. Hotplug, multiple physical receivers, radio loss, suspend, long-run CPU, power draw, firmware differences, DSP write/readback and Hub parity remain unverified. No firmware, reset, playback, recording or volume experiments were performed.
+### Controlled EQ experiment
+
+The operator approved exactly one temporary cut with rollback. Full flat profile checked before the change. At 1082 Hz, index 5, gain went from 0 to −1 dB. A separate read returned an exact match. After writing 0 dB back, all ten bands and preamp equalled the original. A subsequent independent full read also matched. No save, reset, slot selection, firmware update, system volume change, microphone recording or playback initiated. This proves parameter readback, not acoustic response, durability or safety across all firmware.
+
+The trial restores on the original open handle in a finally block with its own deadline. A disconnected receiver, closed process or power loss can interrupt rollback. Never reacquire a different device to restore. If restoration is uncertain, stop playback, read settings again and compare against the original. Do not replay writes automatically. The interactive trial is separate from the host API, which intentionally retains a user-requested setting upon success. Any post-write error leaves state uncertain until another read.
+
+### Verification and limitations
+
+Offline tests exercise malformed headers, ID, lengths, invalid percentages, index mismatch, link loss, cancellation, quantization, unchanged and stale profiles, wrong firmware, a failed verification followed by rollback and readback after explicit changes. Neither simulated tests nor a successful build establish physical compatibility. No overnight test, multiple-dongle test, sleep/resume, acoustic measurement, disabled-link control or flash endurance test was conducted.

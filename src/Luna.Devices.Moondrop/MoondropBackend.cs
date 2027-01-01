@@ -5,6 +5,11 @@ namespace Luna.Devices.Moondrop;
 /// <summary>Passive Windows PnP inventory. A USB receiver does not prove a radio link.</summary>
 public sealed class MoondropBackend : IDeviceBackend
 {
+    private readonly bool telemetry;
+    public MoondropBackend() { }
+    private MoondropBackend(bool enabled) => telemetry = enabled;
+    public static MoondropBackend WithReadOnlyTelemetry() => new(true);
+
     private const string ModelId = "moondrop.gm01-pro";
 
     public Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token) =>
@@ -20,8 +25,11 @@ public sealed class MoondropBackend : IDeviceBackend
     public Task<IDeviceSession> OpenAsync(DeviceIdentity device, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (device is not { VendorId: 0x35D8, ProductId: 0x0133, ModelId: ModelId,
-                            Transport: Transport.UsbHid, CollectionCount: > 0 })
+        if (device is not
+            {
+                VendorId: 0x35D8, ProductId: 0x0133, ModelId: ModelId,
+                Transport: Transport.UsbHid, CollectionCount: > 0
+            })
             throw new DeviceException(Fault.Invalid);
 
         // A logical session only. The first read checks for removal since discovery.
@@ -39,7 +47,13 @@ public sealed class MoondropBackend : IDeviceBackend
             var devices = await owner.DiscoverAsync(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (closed || !devices.Contains(identity)) throw new DeviceException(Fault.Removed);
-            return new Reading(null, new DeviceCapabilities());
+            if (!owner.telemetry) return new Reading(null, new DeviceCapabilities());
+            if (devices.Count != 1) throw new DeviceException(Fault.Multiple);
+            var status = await Gm01Telemetry.ReadStatusAsync(token).ConfigureAwait(false);
+            var current = await owner.DiscoverAsync(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (closed || current.Count != 1 || current[0] != identity) throw new DeviceException(Fault.Removed);
+            return status;
         }
 
         public Task<Reading> ApplyAsync(SetDemoLevel command, CancellationToken token)

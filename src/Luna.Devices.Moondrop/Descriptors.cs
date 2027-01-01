@@ -57,6 +57,23 @@ internal sealed record Layout(ushort Page, ushort Usage, ushort Revision, string
 
 internal sealed class CollectionInfo(string path, Guid container, Layout layout)
 {
+    internal string Number
+    {
+        get
+        {
+            int i = path.IndexOf("&col", StringComparison.OrdinalIgnoreCase);
+            return i >= 0 && path.Length >= i + 6 && char.IsAsciiHexDigit(path[i + 4]) && char.IsAsciiHexDigit(path[i + 5])
+                ? "Col" + path.Substring(i + 4, 2) : "unknown";
+        }
+    }
+
+    internal SafeFileHandle TryOpen(uint access, uint share, bool asyncIo, out int error)
+    {
+        var handle = HidInventory.CreateFileW(path, access, share, 0, 3, asyncIo ? 0x40000000u : 0u, 0);
+        error = handle.IsInvalid ? Marshal.GetLastPInvokeError() : 0;
+        return handle;
+    }
+
     internal Guid Container => container;
     internal Layout Descriptor => layout;
     internal SafeFileHandle OpenExclusive() => File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite,
@@ -105,5 +122,5 @@ internal static partial class HidInventory
     [DllImport("setupapi.dll", SetLastError = true, ExactSpelling = true)]
     private static extern bool SetupDiGetDeviceInterfaceDetailW(InfoSet set, ref DeviceInfo iface, [In, Out] byte[] data, uint length, out uint needed, nint info);
     [DllImport("kernel32.dll", SetLastError = true, ExactSpelling = true, CharSet = CharSet.Unicode)]
-    private static extern SafeFileHandle CreateFileW(string path, uint access, uint share, nint security, uint mode, uint flags, nint template);
+    internal static extern SafeFileHandle CreateFileW(string path, uint access, uint share, nint security, uint mode, uint flags, nint template);
 }

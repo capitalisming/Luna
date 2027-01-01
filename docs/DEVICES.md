@@ -2,7 +2,7 @@
 
 | Backend | What Luna can establish | What remains unknown |
 | --- | --- | --- |
-| GM01 Pro, `moondrop.gm01-pro` | Windows exposes matching USB HID collections | Radio link, headset power, battery, firmware, profiles and audio controls |
+| GM01 Pro, `moondrop.gm01-pro` | Passive discovery by default. Opt-in link, battery, firmware, EQ, ENC and limited verified gain adjustment | Charging, general preset control and persistence |
 | Simulator, `sim.gm01` | Deterministic test scenarios and a synthetic setting | No observations about a physical headset |
 
 MOONDROP lists the [Gaming Maestro 01 Pro](https://moondroplab.com/en/products/gaming-maestro-01-pro)
@@ -10,6 +10,38 @@ and includes GM01 Pro in [Hub](https://hub.moondroplab.com/). Luna is independen
 The hardware identifiers below come from local Windows observations. The product name
 in Luna is a model label assigned from that match. Bluetooth, UAC-only paths, other
 revisions and other products have no dedicated implementation.
+
+## GM01 Pro · verified desktop transport and application integration
+
+The ordinary Windows operator session identified Col03 via the actual 4B/54 input and output arrays. Never select a collection solely by number or usage pair. Other revisions may differ. The dongle replied on 4B, MI_03, 000C/0001, with 64-byte reports. USB revision 0100 and firmware string 1.5.3 are distinct.
+
+| Function | Evidence on this unit | Implementation and limits |
+|---|---|---|
+| Link | 31 returned linked before and after EQ | False prevents further queries. Silence stays unknown. |
+| Battery | 27 returned 90% twice | Six payload bytes, marker 1, percentage 0–100. Charging unknown. |
+| Firmware | 0C returned five ASCII characters, 1.5.3 | Numeric dotted version only. Component ownership unconfirmed. |
+| EQ | 09 echoed indexes 0–9 with 11-byte payloads | Compact parameters. All ten filters type 2, Q 179/256, 0 dB initially. |
+| Preamp | 23 returned 0 dB | Two-byte signed little-endian value in 1/256 dB. Read only. |
+| Dual microphone ENC | 34 returned false | Separate from Windows input mute and headset ANC. No ENC changes. |
+| Gain change | Band 5 accepted −1 dB, then 0 dB | Only verified profile and firmware allowed. No save. |
+| Hardware presets | No verified enumeration | Hub-derived draft describes custom slot 99 and software curves. Do not treat the online catalog as firmware slots. |
+| Nonvolatile storage | No trial | Draft describes separate EQ and offset saves. Both disabled. |
+| Other mic controls, ANC, output gain | No local tests | No hardware commands exposed. Windows levels are independent. |
+
+The observed frequencies in Hz were 25, 53, 113, 240, 509, 1082, 2299, 4885, 10378 and 20000. Starting at byte zero including the HID ID, compact band responses place the index at 5, unsigned frequency at 8, signed Q at 10, signed gain at 12 and type at 14. Q and gain divide by 256. Preserve exact values through comparison. Rendering 0.70 must not round-trip into a different raw value. Internal DSP sample rate, shelf behavior and fixed-point arithmetic remain unverified.
+
+### Integration procedure
+
+1. From an integration branch based on main, merge feature/hardware or apply the ordered patch series with git am --3way. Use one route. The series includes stage 1 for a base at 08c0e5d. For a tree already at 548cdea only apply the second commit.
+2. Run dotnet build Luna.sln -c Release, dotnet run --project tests/Luna.Tests -c Release and dotnet run --project tests/Luna.HardwareTests -c Release -- --offline. No live writes are part of this procedure.
+3. Keep the default MoondropBackend constructor for passive inventory. For explicit live mode the application host can pass MoondropBackend.WithReadOnlyTelemetry() to DeviceController. It returns v1 Reading, never a simulated level. On removal, resume or endpoint change invalidate the old snapshot and refresh. Do not poll from rendering.
+4. Use Gm01Telemetry.ReadEqualizerAsync, ReadFirmwareAsync and ReadDualMicEncAsync through an application service. Only one matched receiver is supported. The reader publishes complete snapshots. The host must discard results on session change and close competing control clients.
+5. Gm01Equalizer.Set1082HzGainAsync accepts a fresh DspSnapshot and integer gain of −1 or 0 only. It checks firmware, baseline, current readback and full post-write state. The wrapper was tested on a fake stream using the same verified band encoding. No live host call was made. The host must require a deliberate action, pause playback for tests and never replay on reconnect. Mark stale on errors. Do not expose a general slider, automatic compensation or persistence. The application host owns the host and the interface owns presentation. Neither was changed.
+
+### Protocol research
+
+[HeadsetControl PR 649](https://github.com/Sapd/HeadsetControl/pull/649) provides the link and battery semantics. [Chinese Windows report](https://github.com/wushuai0802/myfinder-device-battery/issues/127#issuecomment-6687188223) shows why selecting FF02 by vendor page fails. [Alternative dongle report](https://github.com/Rastafaustian/moondrop-webhid-fix) describes unnumbered firmware, inapplicable to this descriptor. [Hub observations](https://github.com/potatosalad775/eqcaps/blob/7807ea42f5c0694639cf58c7ee52a452cc173479/docs/plans/moondrop.md), [draft GM01 profile](https://github.com/potatosalad775/eqcaps/blob/7807ea42f5c0694639cf58c7ee52a452cc173479/data/profiles/moondrop/moondrop-gm01-pro.json) and [compact transport](https://github.com/potatosalad775/eqcaps/blob/7807ea42f5c0694639cf58c7ee52a452cc173479/packages/device-bridge/src/handlers/moondrop-usb-hid.ts) document a prior web client. [Chinese product review](https://post.smzdm.com/p/a5r0dlvl/) describes EQ and persistence from the user's perspective. These are external observations. A current Hub session was not captured by Luna. No source code was copied.
+
 
 ## Observed Windows configuration
 
@@ -54,9 +86,9 @@ interfaces, group them by a validated physical parent or container before offeri
 candidate. Keep the protocol and any native handles inside the hardware backend.
 See [hardware safety](HARDWARE_SAFETY.md) before extending this module.
 
-## Hardware engineering report · 2026-12-31
+## Stage 1 historical baseline (superseded by stage 2 above) · 2026-12-31
 
-The normal application still uses passive discovery. Extended diagnostics are separate from the controller. No application or shared contract changes are required to build this revision.
+The matrix below records the initial passive-only milestone. See the opening section for current status. The normal application still uses passive discovery. Extended diagnostics are separate from the controller. No application or shared contract changes are required to build this revision.
 
 ### Evidence and Hub comparison
 

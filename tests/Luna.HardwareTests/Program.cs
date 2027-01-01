@@ -2,15 +2,63 @@ using System.Diagnostics;
 using Luna.Core;
 using Luna.Devices.Moondrop;
 
+if (args is ["--reconnect"] && OperatingSystem.IsWindows()) return await ReconnectCheck.RunAsync();
+
+if (args is ["--status"] && OperatingSystem.IsWindows())
+{
+    await using var live = new DeviceController(MoondropBackend.WithReadOnlyTelemetry());
+    await live.RefreshAsync(CancellationToken.None);
+    var snapshot = live.State;
+    Console.WriteLine($"Controller={snapshot.Status}, fault={snapshot.Error}, stale={snapshot.Stale}, battery={snapshot.Confirmed?.BatteryPercent}");
+    return snapshot is { Status: Connection.Connected, Stale: false, Confirmed.BatteryPercent: >= 0 and <= 100 } ? 0 : 1;
+}
+
+if (args is ["--trial-1082"] && OperatingSystem.IsWindows()) return await BandTrial.OperatorAsync();
+
+if (args is ["--dsp-read"] or ["--firmware"] or ["--enc"] or ["--link"])
+{
+    if (!OperatingSystem.IsWindows()) return 77;
+    using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    try
+    {
+        switch (args[0])
+        {
+            case "--link":
+                Console.WriteLine($"Linked={await Gm01Reader.RunAsync(r => r.LinkedAsync(), stop.Token, Console.WriteLine)}");
+                break;
+            case "--firmware":
+                Console.WriteLine($"Firmware={await Gm01Reader.RunAsync(r => r.FirmwareAsync(), stop.Token, Console.WriteLine)}");
+                break;
+            case "--enc":
+                Console.WriteLine($"Dual mic ENC={await Gm01Reader.RunAsync(r => r.EncAsync(), stop.Token, Console.WriteLine)}");
+                break;
+            case "--dsp-read":
+                var snapshot = await Gm01Reader.RunAsync(r => r.DspAsync(), stop.Token, Console.WriteLine);
+                foreach (var band in snapshot.Bands) Console.WriteLine(band);
+                Console.WriteLine($"Preamp={snapshot.PreampDb} dB");
+                break;
+        }
+        return 0;
+    }
+    catch (DeviceException ex) { Console.WriteLine($"Read stopped: {ex.Fault}"); return 1; }
+}
+
+if (args is ["--access"] && OperatingSystem.IsWindows())
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    try { AccessChecks.Run(timeout.Token); return 0; }
+    catch (DeviceException ex) { Console.WriteLine($"Access test stopped: {ex.Fault}"); return 1; }
+}
+
 if (args is ["--offline"] or ["--battery-once"])
 {
     ProtocolChecks.Run();
-    await ProtocolChecks.CheckExchangeAsync();
-    if (args[0] == "--offline") { AudioChecks.Run(); return 0; }
+
+    if (args[0] == "--offline") { await ReadChecks.RunAsync(); await BandTrial.TestAsync(); AudioChecks.Run(); return 0; }
     if (!OperatingSystem.IsWindows()) return 77;
     try
     {
-        Console.WriteLine($"Single battery observation: {await BatteryProbe.OnceAsync(CancellationToken.None)}%");
+        Console.WriteLine($"Single battery observation: {await BatteryProbe.OnceAsync(CancellationToken.None, Console.WriteLine)}%");
         return 0;
     }
     catch (DeviceException ex)
