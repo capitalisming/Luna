@@ -63,6 +63,12 @@ which needs an exact match of all ten bands and the preamp. The original curve t
 read matched the one before the trial exactly. Luna sends no save command, so the headset keeps the curve by itself.
 Not tried: a long time without power and an empty battery.
 
+Control trial of 0.3.0 on 2027-01-01, same unit, with the owner's consent. In the window the owner switched ENC and voice
+prompts on and off, and the gain from High to Mid and back with the headphones off the head. Luna moves a control only
+after readback, and the owner reported that each one moved. A separate read before and after the trial gave the same ENC,
+indicator, prompts, gain, EQ and preamp. Neither the effect of ENC on a recording nor the level difference between the
+gains was measured.
+
 Use one Windows user session at a time. With fast user switching two copies of Luna can run in two
 sessions, and nothing serializes their queries.
 
