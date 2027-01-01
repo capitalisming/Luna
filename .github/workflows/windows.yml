@@ -15,6 +15,8 @@ jobs:
           global-json-file: global.json
       - run: dotnet build Luna.sln -c Release
       - run: dotnet run --project tests/Luna.Tests -c Release --no-build
+      - run: dotnet run --project tests/Luna.Tests -c Release --no-build -- --desktop-boundary src/Luna.App/bin/Release/net11.0-windows/Luna.dll
+      - run: dotnet run --project tests/Luna.HardwareTests -c Release --no-build -- --offline
       - run: dotnet run --project tests/Luna.UITests -c Release --no-build
       - run: ./tools/Publish.ps1
         shell: pwsh

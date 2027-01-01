@@ -1,6 +1,17 @@
 using Luna.Core;
 using Luna.Simulator;
 
+if (args is ["--desktop-boundary", var assemblyPath])
+{
+    try { DesktopBoundary.Check(assemblyPath); }
+    catch (InvalidOperationException ex)
+    {
+        Console.Error.WriteLine(ex.Message);
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 int passed = 0;
 void Check(bool ok, string name)
 {

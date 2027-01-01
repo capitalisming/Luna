@@ -2,7 +2,7 @@
 
 Independent desktop companion for MOONDROP devices on Windows 11 x64. This project is not affiliated with or endorsed by MOONDROP.
 
-**0.1.0 preview** detects the USB interface of the GM01 Pro. Four HID collections can belong to one receiver. Luna does not read charge, establish the radio link, change audio settings or replace the official Hub for hardware control yet. See [observations](docs/DEVICES.md).
+**0.1.0 preview** detects the USB interface of the GM01 Pro. Four HID collections can belong to one receiver. The desktop remains in passive mode. Link, battery and DSP operations are separate hardware-module capabilities. See [integration review](docs/GM01_INTEGRATION.md) and [observations](docs/DEVICES.md).
 
 ## Быстрый старт
 
