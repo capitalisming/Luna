@@ -43,6 +43,20 @@ internal static class Measurements
             Write($"dispatchMs={sw.Elapsed.TotalMilliseconds:F3}");
             window.Hide();
             await Idle("tray");
+            // Anything that every opening leaves behind shows up as growth between the two halves.
+            foreach (int half in new[] { 1, 2 })
+            {
+                for (int i = 0; i < 50; i++)
+                {
+                    shell.Show();
+                    await Task.Delay(20);
+                    window.Close();
+                }
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                process.Refresh();
+                Write($"openings={half * 50} handles={process.HandleCount} privateMiB={process.PrivateMemorySize64 / 1048576.0:F2}");
+            }
             shell.Show();
             return;
         }

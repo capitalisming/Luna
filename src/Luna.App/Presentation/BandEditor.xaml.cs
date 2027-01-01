@@ -333,9 +333,15 @@ public partial class BandEditor : UserControl
         // Refresh mirrors the current band into the box. Only a different value is a user action.
         if (EnabledBand.IsChecked != Current.Enabled) Toggle(sender, e);
     }
-    private void Begin(object sender, KeyboardFocusChangedEventArgs e) => ((TextBox)sender).SelectAll();
+    // The text menu borrows the focus. The user is still in the field, so its text and selection stay.
+    internal static bool IsMenu(IInputElement? element) => element is System.Windows.Controls.ContextMenu or MenuItem;
+    private void Begin(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (!IsMenu(e.OldFocus)) ((TextBox)sender).SelectAll();
+    }
     private void Finish(object sender, KeyboardFocusChangedEventArgs e)
     {
+        if (IsMenu(e.NewFocus)) return;
         if (IsEnabled && IsVisible) Commit((TextBox)sender);
         else Refresh();
     }

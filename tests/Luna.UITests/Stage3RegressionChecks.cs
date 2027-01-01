@@ -244,5 +244,181 @@ internal static class Stage3RegressionChecks
         });
         Case("a Personalization switch that does not exist counts as on", () =>
             Require(DesktopHost.Personalization("Luna.Tests.NoSuchSwitch"), "off"));
+        TextMenuCases(Case, window);
+    }
+
+    // Returns even if something keeps the dispatcher busy above Background priority, where Pump and Flush would hang.
+    private static void Settle()
+    {
+        var frame = new DispatcherFrame();
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        _ = Task.Delay(150).ContinueWith(_ => dispatcher.BeginInvoke(DispatcherPriority.Send, () => frame.Continue = false));
+        Dispatcher.PushFrame(frame);
+    }
+
+    // The menu key, as the keyboard sends it.
+    private static ContextMenu MenuKey(TextBox box)
+    {
+        var menu = box.ContextMenu ?? throw new InvalidOperationException("no context menu");
+        InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(box)!, 0, Key.Apps)
+        { RoutedEvent = Keyboard.KeyUpEvent });
+        Settle();
+        Require(menu.IsOpen, "the menu did not stay open");
+        Require(Keyboard.FocusedElement is ContextMenu or MenuItem, "the menu did not take the focus: " + Keyboard.FocusedElement);
+        return menu;
+    }
+
+    // Chooses Paste while handlers on the box stand in for the clipboard. Returns the selections it would replace.
+    private static List<string> Paste(ContextMenu menu, TextBox box)
+    {
+        var reached = new List<string>();
+        CanExecuteRoutedEventHandler can = (_, e) =>
+        {
+            if (e.Command == ApplicationCommands.Paste) e.CanExecute = e.Handled = true;
+        };
+        ExecutedRoutedEventHandler run = (_, e) =>
+        {
+            if (e.Command != ApplicationCommands.Paste) return;
+            reached.Add(box.SelectedText);
+            e.Handled = true;
+        };
+        CommandManager.AddPreviewCanExecuteHandler(box, can);
+        CommandManager.AddPreviewExecutedHandler(box, run);
+        try
+        {
+            CommandManager.InvalidateRequerySuggested();
+            Settle();
+            var item = menu.Items.OfType<MenuItem>().Single(i => i.Command == ApplicationCommands.Paste);
+            ((IInvokeProvider)new MenuItemAutomationPeer(item).GetPattern(PatternInterface.Invoke)).Invoke();
+            Settle();
+        }
+        finally
+        {
+            CommandManager.RemovePreviewCanExecuteHandler(box, can);
+            CommandManager.RemovePreviewExecutedHandler(box, run);
+        }
+        return reached;
+    }
+
+    private static void Close(ContextMenu menu)
+    {
+        menu.IsOpen = false;
+        Settle();
+    }
+
+    private static void TextMenuCases(Action<string, Action> Case, Window window)
+    {
+        (Ui, TextBox) Rename(string typed)
+        {
+            var ui = new Ui(window, curves: Ui.Three());
+            ui.Select("ProfileTab");
+            window.Activate();
+            ui.Click(ui.Row("Rename", "Alpha"));
+            var box = ui.RenameBox("Alpha") ?? throw new InvalidOperationException("no rename box");
+            Require(box.IsKeyboardFocused, "the rename box has no focus");
+            box.Text = typed;
+            return (ui, box);
+        }
+
+        Case("the menu key on the rename box keeps it and its text, Paste reaches it and Enter renames", () =>
+        {
+            var (ui, box) = Rename("Delta");
+            var id = ui.Host.Curves.Single(c => c.Name == "Alpha").Id;
+            box.Select(0, 3);
+            var menu = MenuKey(box);
+            try
+            {
+                Require(ReferenceEquals(ui.RenameBox("Alpha"), box) && box.Text == "Delta" && ui.Host.Renames.Count == 0,
+                    $"the box left its row or changed: '{box.Text}', {ui.Host.Renames.Count} renames");
+                var reached = Paste(menu, box);
+                Require(reached is ["Del"], $"Paste reached the box {reached.Count} times, selection '{reached.FirstOrDefault()}'");
+            }
+            finally { Close(menu); }
+            Require(ReferenceEquals(ui.RenameBox("Alpha"), box) && box.IsKeyboardFocused && box.Text == "Delta",
+                $"after the menu: focused {box.IsKeyboardFocused}, '{box.Text}'");
+            ui.Key(box, Key.Enter);
+            Require(ui.Host.Renames is [var call] && call.Id == id && call.Name == "Delta" && ui.Listed("Delta"),
+                $"{ui.Host.Renames.Count} renames");
+        });
+        Case("after the menu, focus moving to another control still cancels the rename", () =>
+        {
+            var (ui, box) = Rename("Delta");
+            Close(MenuKey(box));
+            Require(ReferenceEquals(ui.RenameBox("Alpha"), box) && box.IsKeyboardFocused, "the box did not survive the menu");
+            Keyboard.Focus(ui.Get<TextBox>("CurveName"));
+            ui.Flush();
+            Require(ui.RenameBox("Alpha") == null && ui.Listed("Alpha") && ui.Host.Renames.Count == 0, "not cancelled");
+        });
+
+        // The field of the 2 kHz band of a freshly loaded curve, so nothing can be undone yet.
+        (Ui, TextBox, BandPlot) Field(string name)
+        {
+            var ui = new Ui(window);
+            ui.Load(Ui.Make(-1));
+            window.Activate();
+            var box = ui.Field<TextBox>(name);
+            var plot = ui.Field<BandPlot>("Plot");
+            Keyboard.Focus(plot);
+            ui.Flush();
+            Keyboard.Focus(box);
+            ui.Flush();
+            Require(box.IsKeyboardFocused && box.Text.Length > 1, "no focus in " + name);
+            return (ui, box, plot);
+        }
+
+        foreach (var (name, valid, halves) in new[]
+        {
+            ("Frequency", "2500", new[] { "25", "2", "" }),
+            ("Gain", "-3", new[] { "-", "", "-2" })
+        })
+        {
+            Case($"{name}: a partial selection survives the menu and keyboard focus still selects everything", () =>
+            {
+                var (ui, box, plot) = Field(name);
+                Require(box.SelectedText == box.Text, $"focus selected '{box.SelectedText}' of '{box.Text}'");
+                string text = box.Text;
+                box.Select(1, 1);
+                string part = box.SelectedText;
+                var menu = MenuKey(box);
+                try
+                {
+                    var reached = Paste(menu, box);
+                    Require(reached.SequenceEqual([part]), $"Paste would replace '{string.Join("|", reached)}', selected was '{part}'");
+                }
+                finally { Close(menu); }
+                Require(box.IsKeyboardFocused && box.Text == text && box.SelectionStart == 1 && box.SelectionLength == 1,
+                    $"after the menu: focused {box.IsKeyboardFocused}, '{box.Text}', selection {box.SelectionStart}+{box.SelectionLength}");
+                Keyboard.Focus(plot);
+                ui.Flush();
+                Keyboard.Focus(box);
+                ui.Flush();
+                Require(box.SelectedText == box.Text, $"focus selected '{box.SelectedText}' of '{box.Text}'");
+            });
+            Case($"{name}: an unfinished value waits while the menu is open, then Enter commits", () =>
+            {
+                foreach (var typed in halves)
+                {
+                    var (ui, box, _) = Field(name);
+                    var before = ui.Editor.ToCurve();
+                    box.Text = typed;
+                    var menu = MenuKey(box);
+                    try
+                    {
+                        Require(box.Text == typed, $"'{typed}' was replaced by '{box.Text}'");
+                        Require(ui.Editor.ToCurve() == before && !ui.Field<Button>("Undo").IsEnabled, $"'{typed}' was committed");
+                        Require(!ui.Field<TextBlock>("Error").IsVisible, $"'{typed}' was reported: {ui.Field<TextBlock>("Error").Text}");
+                    }
+                    finally { Close(menu); }
+                    Require(box.IsKeyboardFocused && box.Text == typed && ui.Editor.ToCurve() == before &&
+                        !ui.Field<TextBlock>("Error").IsVisible, $"after the menu '{typed}' became '{box.Text}'");
+                    box.Text = valid;
+                    ui.Key(box, Key.Enter);
+                    var band = ui.Editor.ToCurve().Bands[6];
+                    double got = name == "Frequency" ? band.Hertz : band.Gain;
+                    Require(got == double.Parse(valid, CultureInfo.InvariantCulture) && ui.Field<Button>("Undo").IsEnabled,
+                        $"Enter after '{typed}' left {got}");
+                }
+            });
+        }
     }
 }

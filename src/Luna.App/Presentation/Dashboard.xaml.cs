@@ -623,7 +623,7 @@ public partial class Dashboard : UserControl
             row.Children.Remove(box);
             row.Children.Add(label);
         }
-        box.LostKeyboardFocus += (_, _) => Close();
+        box.LostKeyboardFocus += (_, e) => { if (!BandEditor.IsMenu(e.NewFocus)) Close(); };
         box.KeyDown += async (_, e) =>
         {
             if (e.Key is not (Key.Enter or Key.Escape)) return;

@@ -32,7 +32,7 @@ Windows 11 operator evidence, 35D8:0133, MI_03, revision 0100, firmware 1.5.3. T
 
 Run dotnet build Luna.sln -c Release, dotnet run --project tests/Luna.Tests -c Release and dotnet run --project tests/Luna.HardwareTests -c Release -- --offline. None of these commands sends HID reports.
 
-The application host can opt in via MoondropBackend.WithReadOnlyTelemetry() in DeviceController. Default construction remains passive. Keep v1 SetDemoLevel simulation-only. Present richer operations via an host-managed application service and immutable host snapshots. The interface should receive these through the host without directly referencing this assembly. No host contracts or UI have changed.
+The application host can opt in via MoondropBackend.WithReadOnlyTelemetry() in DeviceController. Default construction remains passive. Keep v1 SetDemoLevel simulation-only. Present richer operations via a host-managed application service and immutable host snapshots. The interface should receive these through the host without directly referencing this assembly. No host contracts or UI have changed.
 
 ### Editor lifecycle
 
