@@ -43,7 +43,7 @@ established and nothing used it.
 
 ## Presets
 
-Nobody has measured these curves or judged them by ear. They are not MOONDROP's curves.
+Nobody has measured these curves, and they are not MOONDROP's. Only Music was compared by ear.
 
 Games, Movies and Voice start from one published description, the
 [Pragmatic Audio review](https://www.pragmaticaudio.com/reviews/2026/09/moondrop-gm01-pro/): a sub-bass
@@ -52,7 +52,7 @@ used.
 
 | Preset | Reasoning |
 | --- | --- |
-| Music | Mild lift around 50 Hz and 2 kHz, a small dip near 230 Hz. The original parameter source was not recorded |
+| Music | Mild lift around 50 Hz and 2 kHz, a small dip near 230 Hz. The original parameter source was not recorded. On 2027-01-01 the owner compared it with a new curve (+2.5 dB at 3.7 kHz, slightly less bass) at the same estimated loudness and kept it |
 | Games | Less rumble below 125 Hz, more from 2 to 4 kHz, the range expected to carry footsteps |
 | Movies | Some weight below 63 Hz, less at 250 to 500 Hz, more at 2.5 to 3.7 kHz for dialogue |
 | Voice | Less outside the speech range, more from 1 to 4 kHz |
