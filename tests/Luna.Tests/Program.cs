@@ -198,7 +198,7 @@ try
     var restored = await store.LoadAsync("en");
     Check(restored.Recovered && restored.Data.Profiles.Single() == profile, "recover backup");
     await File.WriteAllTextAsync(file, """{"Schema":1,"Settings":{"Language":"en"}}""");
-    Check((await store.LoadAsync("ru")).Data is { Schema: 2, Settings.Language: "en", Profiles.Length: 0 }, "migration");
+    Check((await store.LoadAsync("ru")).Data is { Schema: 3, Settings.Language: "en", Profiles.Length: 0 }, "migration");
     await File.WriteAllTextAsync(file, """{"Schema":42}""");
     Check((await store.LoadAsync("ru")).ReadOnly, "future schema");
     try { await store.SaveAsync(data); throw new Exception("Future schema overwritten"); }
@@ -227,6 +227,9 @@ try
 finally { languages.Delete(true); }
 await DamagedSettingsChecks.RunAsync(Check);
 await CurveControllerChecks.RunAsync(Check);
+await CurveStoreChecks.RunAsync(Check);
+await EqualizerApoChecks.RunAsync(Check);
+Check(Cases.Failed.Count == 0, $"{Cases.Failed.Count} checks failed, first: {Cases.Failed.FirstOrDefault()}");
 Console.WriteLine($"All {passed} checks passed.");
 
 sealed class Probe : IDeviceBackend, IDeviceSession

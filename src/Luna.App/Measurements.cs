@@ -59,13 +59,6 @@ internal static class Measurements
             if (host.State.Status != Connection.Disconnected) throw new InvalidOperationException("Detach");
             await host.SimulateAsync(Scenario.Normal);
         }
-        if (!host.IsSimulator)
-        {
-            await host.SwitchModeAsync();
-            if (!host.IsSimulator || host.State.Confirmed?.BatteryPercent != 76) throw new InvalidOperationException("Enter simulation");
-            await host.SwitchModeAsync();
-            if (host.IsSimulator || host.State.Confirmed?.DemoLevel != null) throw new InvalidOperationException("Leave simulation");
-        }
         void Render(string name)
         {
             var target = (FrameworkElement)window.Content;

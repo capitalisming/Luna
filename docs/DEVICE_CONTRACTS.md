@@ -11,9 +11,10 @@ Luna.Core/Contracts.cs is authoritative. The composition root supplies one backe
 | Reading | Linked is true, false or unknown. BatteryPercent and DemoLevel are nullable integers from 0 through 100. Invalid ranges and unsolicited values fail validation. |
 | DeviceState | Immutable snapshot. Only Connected, linked, non-stale Confirmed may be shown as current. Pending is a separate request. LastUpdatedAt timestamps accepted observations in UTC. |
 | SetDemoLevel | Simulation only, explicit user action. Controller blocks physical writes even if a backend mistakenly advertises support. No volume semantics. |
-| IDashboardHost | UI thread facade. Read current snapshot after Changed. SwitchModeAsync disposes the old controller before opening another. No settings are replayed. VerifyCurveAsync reads the EQ again if it is older than 5 seconds. CurveChanged says that another program changed it. SubmitAsync throws Fault.Changed without writing if that is found only then. |
+| IDashboardHost | UI thread facade. Read current snapshot after Changed. No settings are replayed. VerifyCurveAsync reads the EQ again if it is older than 5 seconds. CurveChanged says that another program changed it. SubmitAsync throws Fault.Changed without writing if that is found only then. |
 | ISoundSession | ReadCurveAsync reads only the EQ again and keeps the confirmed Sound instance if it is equal. CheckLinkAsync keeps the confirmed Sound instance unless a reading changed, and then carries over the other values. DesktopHost moves a waiting change to the newer instance only if the setting it changes is the same. SubmitAsync takes one Change built from that instance and returns that Sound with only the changed setting replaced, after reading that setting back. Restored or Uncertain ends the session until a refresh. |
-| LocalStore | One process writer. Serialize load and save with a semaphore. No hardware state restoration. Reject future schemas for writing. |
+| LocalStore | One process writer. Serialize load and save with a semaphore. No hardware state restoration. Reject future schemas for writing. Schema 3 adds the saved EQ curves. The first save after an update keeps the old file as `luna.json.v1` or `.v2`. Damaged files and files with unreadable curves are kept as `.damaged`. |
+| EqualizerApo | Preamp, PK, LSC and HSC with Q, up to ten filters. Nothing is clamped. A line that does not fit is returned in Skipped. |
 
 ## State transitions
 

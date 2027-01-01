@@ -34,14 +34,18 @@ public partial class BandEditor : UserControl
     internal static readonly string[] PresetNames = ["Neutral", "Music", "Games", "Movies", "Speech"];
     private static readonly Marker[][] Presets = [Initial, Music, Games, Movies, Speech];
     internal event Action? PresetChanged;
-    // The index after the last preset stands for a custom curve.
-    internal int PresetIndex => Array.FindIndex(Presets, Shows) is >= 0 and var index ? index : Presets.Length;
-    // The headset keeps its own frequencies while flat, so any curve without gain is flat there.
-    private bool Shows(Marker[] preset) => source != null && preset == Initial
-        ? Plot.Preamp == 0 && Plot.Points.All(p => p.Db == 0)
-        : preset.Select(Snap).SequenceEqual(Plot.Points.Select(Snap)) &&
-            // With another preamp the curve is custom, so choosing the preset again can set its level.
-            (source == null || auto || Plot.Preamp == PreviewResponse.AutoPreamp(ToCurve()));
+    // Presets as the headset stores them, each with its own preamp.
+    private static readonly Lazy<Curve[]> Stored = new(() => [.. Presets.Select(p => Convert(p.Select(Snap), 0))
+        .Select(c => c with { Preamp = PreviewResponse.AutoPreamp(c) })]);
+    /// <summary>The preset that a headset curve holds, or -1. With another preamp the curve is custom,
+    /// so choosing the preset again can set its level.</summary>
+    internal static int PresetOf(Curve curve) =>
+        // The headset keeps its own frequencies while flat, so any curve without gain is flat there.
+        curve.Preamp == 0 && curve.Bands.All(b => b.Gain == 0) ? 0 : Array.IndexOf(Stored.Value, curve);
+    private int PresetIndex => source != null ? PresetOf(ToCurve()) :
+        Array.FindIndex(Presets, preset => preset.SequenceEqual(Plot.Points));
+    /// <summary>The preset shown by the simulator, or -1.</summary>
+    internal int DemoPreset => PresetIndex;
     // The device stores gain and Q as multiples of 1/256.
     private static double Snap(double value) => Math.Round(value * 256, MidpointRounding.AwayFromZero) / 256;
     private static Marker Snap(Marker marker) => marker with { Db = Snap(marker.Db), Q = Snap(marker.Q) };
@@ -54,9 +58,11 @@ public partial class BandEditor : UserControl
     internal event Action<Curve>? Submit;
     internal Curve ToCurve()
     {
-        var curve = new Curve([.. Plot.Points.Select(p => new Filter(p.Shape, (int)p.Hz, p.Q, p.Db))], Plot.Preamp);
+        var curve = Convert(Plot.Points, Plot.Preamp);
         return auto ? curve with { Preamp = PreviewResponse.AutoPreamp(curve) } : curve;
     }
+    private static Curve Convert(IEnumerable<Marker> points, double preamp) =>
+        new([.. points.Select(p => new Filter(p.Shape, (int)p.Hz, p.Q, p.Db))], preamp);
     private static Snapshot Convert(Curve curve, int index) =>
         new(Convert(curve), index, curve.Preamp, curve.Preamp == PreviewResponse.AutoPreamp(curve));
     private static Marker[] Convert(Curve curve) => curve.Bands.Select(b =>
@@ -111,6 +117,8 @@ public partial class BandEditor : UserControl
     internal void Stage(Curve curve)
     {
         if (source == null) return;
+        Abort();
+        if (ToCurve() == curve) return;
         Record(Capture());
         Restore(Convert(curve, Plot.Active));
     }
@@ -282,12 +290,13 @@ public partial class BandEditor : UserControl
         Restore(new(points, 6, Auto: source != null));
     }
 
-    // A large jump in level stays a draft with its hint until Apply.
-    internal void ApplyPreset()
+    /// <summary>The draft, if it may be applied without another question.
+    /// A large jump in level stays a draft with its hint until Apply.</summary>
+    internal Curve? Ready()
     {
-        if (source == null || !Remember.IsEnabled) return;
+        if (source == null || !Remember.IsEnabled) return null;
         var draft = ToCurve();
-        if (PreviewResponse.LouderBy(draft, source) <= 6) Submit?.Invoke(draft);
+        return PreviewResponse.LouderBy(draft, source) <= 6 ? draft : null;
     }
 
     private void AutoToggled(object sender, RoutedEventArgs e)

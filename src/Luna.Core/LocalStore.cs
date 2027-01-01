@@ -1,17 +1,40 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Luna.Core;
 
 public sealed record Placement(int X, int Y, int Width, int Height);
-public sealed record LocalData(Preferences Settings, Profile[] Profiles, Placement? Window = null, int Schema = 2);
+public sealed record LocalData(Preferences Settings, Profile[] Profiles, Placement? Window = null, int Schema = LocalStore.Schema,
+    [property: JsonConverter(typeof(CurveList))] SavedCurve[]? Curves = null);
+
+/// <summary>Reads curves one by one. A broken one becomes null instead of failing the whole file.</summary>
+internal sealed class CurveList : JsonConverter<SavedCurve[]>
+{
+    public override SavedCurve[] Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        using var json = JsonDocument.ParseValue(ref reader);
+        if (json.RootElement.ValueKind != JsonValueKind.Array) return [null!];
+        return [.. json.RootElement.EnumerateArray().Select(item =>
+        {
+            try { return item.Deserialize<SavedCurve>(options)!; }
+            catch (JsonException) { return null!; }
+        })];
+    }
+
+    public override void Write(Utf8JsonWriter writer, SavedCurve[] value, JsonSerializerOptions options) =>
+        JsonSerializer.Serialize(writer, value, options);
+}
 public sealed record LoadResult(LocalData Data, bool Recovered, bool ReadOnly);
 
 public sealed class LocalStore(string directory)
 {
+    internal const int Schema = 3;
+    public const int Limit = 128;
     private readonly string file = Path.Combine(directory, "luna.json");
     private readonly SemaphoreSlim gate = new(1);
     private bool readOnly;
     private readonly HashSet<string> damaged = [];
+    private (string Path, int Schema)? older;
 
     public async Task<LoadResult> LoadAsync(string language)
     {
@@ -21,6 +44,7 @@ public sealed class LocalStore(string directory)
             var defaults = new LocalData(new(language), []);
             readOnly = false;
             damaged.Clear();
+            older = null;
             foreach (string path in new[] { file, file + ".bak" })
             {
                 try
@@ -30,19 +54,23 @@ public sealed class LocalStore(string directory)
                     using var json = await JsonDocument.ParseAsync(input).ConfigureAwait(false);
                     // A newer version may store other types. Recognize its file before reading the rest.
                     if (json.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty("Schema", out var schema) &&
-                        schema.ValueKind == JsonValueKind.Number && schema.GetDouble() > 2)
+                        schema.ValueKind == JsonValueKind.Number && schema.GetDouble() > Schema)
                         return new(defaults, true, readOnly = true);
                     var data = json.Deserialize<LocalData>() ?? throw new JsonException();
                     if (data.Profiles?.Any(x => x?.Schema > 1) == true)
                         return new(defaults, true, readOnly = true);
                     if (data.Schema < 1) throw new JsonException();
+                    if (data.Schema < Schema) older = (path, data.Schema);
+                    var curves = (data.Curves ?? []).Where(Valid).DistinctBy(x => x.Id).Take(Limit).ToArray();
+                    // Saving would drop what could not be read. Keep the original next to it.
+                    if (curves.Length < (data.Curves?.Length ?? 0)) damaged.Add(path);
                     var settings = data.Settings ?? defaults.Settings;
-                    var profiles = (data.Profiles ?? []).Where(Valid).DistinctBy(x => x.Id).Take(128).ToArray();
+                    var profiles = (data.Profiles ?? []).Where(Valid).DistinctBy(x => x.Id).Take(Limit).ToArray();
                     return new(new(settings with
                     {
                         Language = Preferences.Languages.Contains(settings.Language) ? settings.Language : language,
                         Theme = Enum.IsDefined(settings.Theme) ? settings.Theme : Theme.System
-                    }, profiles, data.Schema == 1 ? null : data.Window), damaged.Count > 0 || path != file, false);
+                    }, profiles, data.Schema == 1 ? null : data.Window, Curves: curves), damaged.Count > 0 || path != file, false);
                 }
                 catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { continue; }
                 catch (Exception ex) when (ex is JsonException or InvalidOperationException) { damaged.Add(path); }
@@ -60,6 +88,9 @@ public sealed class LocalStore(string directory)
         Name.Length: > 0 and <= 64, ModelId.Length: > 0 and <= 80 }
         && profile.Id != Guid.Empty && !string.IsNullOrWhiteSpace(profile.Name) && !profile.Name.Any(char.IsControl);
 
+    public static bool Valid(SavedCurve? curve) => curve is { Name.Length: <= 64, Curve: { } value }
+        && curve.Id != Guid.Empty && !string.IsNullOrWhiteSpace(curve.Name) && !curve.Name.Any(char.IsControl) && value.Fits();
+
     public async Task SaveAsync(LocalData data)
     {
         await gate.WaitAsync().ConfigureAwait(false);
@@ -67,7 +98,8 @@ public sealed class LocalStore(string directory)
         try
         {
             if (readOnly) throw new IOException("Read-only settings");
-            if (data.Schema != 2 || data.Profiles.Length > 128 || !data.Profiles.All(Valid) ||
+            if (data.Schema != Schema || data.Profiles.Length > Limit || !data.Profiles.All(Valid) ||
+                data.Curves is { } curves && (curves.Length > Limit || !curves.All(Valid)) ||
                 !Preferences.Languages.Contains(data.Settings.Language) || !Enum.IsDefined(data.Settings.Theme))
                 throw new InvalidDataException();
             Directory.CreateDirectory(directory);
@@ -77,6 +109,9 @@ public sealed class LocalStore(string directory)
                 await JsonSerializer.SerializeAsync(output, data).ConfigureAwait(false);
                 await output.FlushAsync().ConfigureAwait(false);
             }
+            // An older Luna cannot read the new schema. Leave it its own file.
+            if (older is { } old && !File.Exists($"{file}.v{old.Schema}")) File.Copy(old.Path, $"{file}.v{old.Schema}");
+            older = null;
             foreach (string path in damaged) File.Move(path, path + ".damaged", true);
             damaged.Clear();
             if (File.Exists(file)) File.Replace(temp, file, file + ".bak", true);

@@ -3,7 +3,7 @@
 Run the WPF application with --simulator for the Studio demonstration. It never
 edits hardware. Normal startup reads the headset and shows its confirmed curve.
 Without a readable curve the page explains why instead of showing a preview. The
-header marks the demo and only shows fresh linked battery readings. Device details and the mode switch live under Settings. The scenario
+header marks the demo and only shows fresh linked battery readings. Device details live under Settings. Only --simulator starts the simulator. The scenario
 expander is enabled only in the UI test harness.
 
 ## Interaction
@@ -17,8 +17,7 @@ and comma work in both languages. Enter commits, Escape cancels a field or drag.
 
 Reset returns to Flat. Undo and redo cover up to 64 changes, including preset
 changes. A drag records one entry. Save keeps one snapshot in memory. Restore
-appears when that snapshot differs from the current state. Mode changes and
-exit clear the snapshot. Existing local profiles store only a simulator level.
+appears when that snapshot differs from the current state. Exit clears the snapshot. Demo profiles store only a simulator level.
 No automatic application or volume writes.
 
 On the device, picking a preset from the open list applies it at once. The wheel and arrow keys on
@@ -29,8 +28,10 @@ Auto keeps the preamp 1 dB below the highest peak of the curve (less for tiny bo
 for presets and Reset, and for a loaded curve whose preamp already matches. Typing a preamp turns
 it off. During a drag the plot shifts only after release. A hint shows how many dB louder the
 draft is than the current curve: K-weighted pink noise, an estimate, not a measurement. Switches show the confirmed value
-until a readback changes it. High gain asks for confirmation. Profiles open and save
-EQ files. Opening one only stages a draft.
+until a readback changes it. High gain asks for confirmation. Profiles keep the
+user's own curves under a name. They follow the presets in the list and in the tray panel and are
+applied by the same rules. Luna and Equalizer APO files can be opened and saved. Opening one only
+stages a draft and lists the lines that do not fit the headset.
 
 When Windows shows the headset on a USB cable instead of the receiver, Luna says so and asks to
 switch to the dongle. Cable and dongle at the same time has not been tested.
@@ -69,6 +70,5 @@ reference and corrected dropdown overlap, tooltip obstruction, background contra
 and narrow toolbar spacing. Multi-monitor transitions, screen reader narration,
 real high contrast and hardware response remain unverified.
 
-For shell integration, Dashboard.CreateTrayPanel(open, exit) returns the optional
-tray surface. RefreshTrayPanel updates it while the window is hidden. The existing
-shell menu remains active.
+Dashboard.CreateTrayPanel(open, exit) returns the tray panel and TrayPopup shows it.
+RefreshTrayPanel updates it while the main window is hidden.

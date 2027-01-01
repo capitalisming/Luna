@@ -69,7 +69,7 @@ internal static class TabChecks
         check(Math.Abs(centre.X - settings.ActualWidth / 2) <= 1, "gear is centred in its tab");
 
         var plain = new List<string>();
-        foreach (var name in new[] { "Retry", "RefreshButton", "LaunchButton", "LeaveButton", "ImportEq", "ExportEq",
+        foreach (var name in new[] { "Retry", "RefreshButton", "ImportEq", "ExportEq",
             "ApplyButton", "SaveButton", "Enc", "Indicator", "Prompts", "TrayOption", "Logging", "ToneBox", "Output",
             "LanguageBox", "ThemeBox", "Choices", "Undo", "Redo", "Reset", "Recall", "Remember", "EnabledBand",
             "AutoPreamp", "FilterBox" })

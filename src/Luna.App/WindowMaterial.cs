@@ -21,6 +21,14 @@ internal static class WindowMaterial
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out int value, int length);
 
+    /// <summary>Rounded corners for a window without a frame. Windows 10 ignores it.</summary>
+    internal static void Round(nint handle)
+    {
+        const int corners = 33;
+        int round = 2;
+        DwmSetWindowAttribute(handle, corners, in round, sizeof(int));
+    }
+
     internal static void Attach(Window window, Dashboard view, DesktopHost host)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621)) return;
@@ -32,7 +40,7 @@ internal static class WindowMaterial
         });
         window.SourceInitialized += (_, _) =>
         {
-            var source = (HwndSource)PresentationSource.FromVisual(window)!;
+            var source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle)!;
             void Apply()
             {
                 if (source.IsDisposed) return;

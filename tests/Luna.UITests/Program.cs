@@ -45,6 +45,8 @@ internal sealed class TestHost : IDashboardHost
     public List<Change> Submitted { get; } = [];
     public Exception? SubmitFailure { get; set; }
     public Curve? Imported { get; set; }
+    public string[] Skipped { get; set; } = [];
+    public string ImportName { get; set; } = "file";
     public Exception? ImportFailure { get; set; }
     public List<Curve> Exported { get; } = [];
 
@@ -56,8 +58,46 @@ internal sealed class TestHost : IDashboardHost
         return SubmitFailure == null ? Task.CompletedTask : Task.FromException(SubmitFailure);
     }
 
-    public Task<Curve?> ImportCurveAsync() =>
-        ImportFailure == null ? Task.FromResult(Imported) : Task.FromException<Curve?>(ImportFailure);
+    public Task<ImportedCurve?> ImportCurveAsync() => ImportFailure != null
+        ? Task.FromException<ImportedCurve?>(ImportFailure)
+        : Task.FromResult(Imported == null ? null : new ImportedCurve(ImportName, Imported, Skipped));
+
+    public IReadOnlyList<SavedCurve> Curves { get; private set; } = [];
+    public List<(string Name, Curve Curve)> SavedCalls { get; } = [];
+    public List<(Guid Id, string Name)> Renames { get; } = [];
+    public List<Guid> Deleted { get; } = [];
+
+    public void Store(params SavedCurve[] curves)
+    {
+        Curves = curves;
+        Changed?.Invoke();
+    }
+
+    public Task SaveCurveAsync(string name, Curve curve)
+    {
+        SavedCalls.Add((name, curve));
+        Store([.. Curves.Where(c => !StringComparer.OrdinalIgnoreCase.Equals(c.Name, name.Trim())),
+            new(Guid.NewGuid(), name.Trim(), curve, DateTimeOffset.UnixEpoch)]);
+        return Task.CompletedTask;
+    }
+
+    // Refuses like the real host: an invalid name or one used by another curve.
+    public Task RenameCurveAsync(Guid id, string name)
+    {
+        Renames.Add((id, name));
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 64 || name.Any(char.IsControl) ||
+            Curves.Any(c => c.Id != id && StringComparer.OrdinalIgnoreCase.Equals(c.Name, name.Trim())))
+            return Task.FromException(new DeviceException(Fault.Invalid));
+        Store([.. Curves.Select(c => c.Id == id ? c with { Name = name.Trim() } : c)]);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteCurveAsync(Guid id)
+    {
+        Deleted.Add(id);
+        Store([.. Curves.Where(c => c.Id != id)]);
+        return Task.CompletedTask;
+    }
 
     public Task ExportCurveAsync(Curve curve)
     {
@@ -76,6 +116,7 @@ internal sealed class TestHost : IDashboardHost
         return Task.CompletedTask;
     }
 
+    // Test only: the application picks its mode at start, the checks switch this fake at will.
     public Task SwitchModeAsync()
     {
         IsSimulator = !IsSimulator;
@@ -120,6 +161,8 @@ internal static class Program
     [STAThread]
     public static int Main()
     {
+        // Takes a few seconds, so it runs beside the other checks.
+        var hidden = HiddenStartCheck.Start();
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var host = new TestHost();
         var view = new Dashboard(host, diagnostics: true);
@@ -265,9 +308,10 @@ internal static class Program
             Check(!ProfileAction().IsEnabled, "profile disabled while absent");
             Select("DeviceTab");
             Select("SettingsTab");
-            Click("LeaveButton");
+            host.SwitchModeAsync();
+            Select("DeviceTab");
             Paint("offline");
-            Check(!editor.IsVisible && !editor.IsEnabled && !Get<Button>("LaunchButton").IsVisible, "no offline EQ on physical device");
+            Check(!editor.IsVisible && !editor.IsEnabled && view.FindName("LaunchButton") == null, "no offline EQ on physical device");
             Select("SettingsTab");
             Check(!host.IsSimulator && Get<StackPanel>("Physical").IsVisible && !Get<RadioButton>("ProfileTab").IsVisible, "inventory mode");
             Check(!Get<StackPanel>("Charge").IsVisible && !Get<Slider>("Level").IsVisible, "no invented hardware state");
@@ -281,7 +325,7 @@ internal static class Program
             Check(host.Dark && (SystemParameters.HighContrast || ((SolidColorBrush)view.Resources["Paper"]).Color != paper), "dark palette");
             Select("DeviceTab");
             Select("SettingsTab");
-            Click("LaunchButton");
+            host.SwitchModeAsync();
             Get<Expander>("Simulated").IsExpanded = false;
             Paint("en-dark", 1.25);
             Get<Expander>("Simulated").IsExpanded = true;
@@ -289,7 +333,7 @@ internal static class Program
             Check(Field<TextBlock>("SaveLabel").Text == "Save", "fresh session has no saved snapshot");
             Check(!Field<Button>("Undo").IsEnabled && Field<TextBox>("Gain").Text == "+2.5", "clear history across sessions");
             Select("SettingsTab");
-            Click("LeaveButton");
+            host.SwitchModeAsync();
             Select("SettingsTab");
             Get<ComboBox>("ThemeBox").SelectedIndex = (int)Theme.System;
             Check(host.Settings.Theme == Theme.System, "system preference");
@@ -298,7 +342,8 @@ internal static class Program
             window.Height = 470;
             Paint();
             Select("SettingsTab");
-            Click("LaunchButton");
+            host.SwitchModeAsync();
+            Select("DeviceTab");
             window.ThemeMode = ThemeMode.Light;
 #pragma warning restore WPF0001
             Get<Expander>("Simulated").IsExpanded = false;
@@ -317,6 +362,12 @@ internal static class Program
             WiredChecks.Run(window, Check);
             InstanceChecks.Run(Check);
             CurveGuardChecks.Run(window, Check);
+            SettingsUiChecks.Run(window, Check);
+            HostCurveChecks.Run(Check);
+            ProfileUiChecks.Run(window, Check);
+            TrayChecks.Run(window, Check);
+            HiddenStartCheck.Finish(hidden, Check);
+            Check(Cases.Failed.Count == 0, $"{Cases.Failed.Count} checks failed, first: {Cases.Failed.FirstOrDefault()}");
             Console.WriteLine($"All {passed} UI checks passed.");
             return 0;
         }

@@ -83,8 +83,10 @@
         </RadioButton>
       </StackPanel>
     </Grid>
-    <TextBlock x:Name="Notice" Foreground="{DynamicResource Warning}" DockPanel.Dock="Top" TextWrapping="Wrap"
-               Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
+    <ScrollViewer DockPanel.Dock="Top" MaxHeight="96" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <TextBlock x:Name="Notice" Foreground="{DynamicResource Warning}" TextWrapping="Wrap"
+                 Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
+    </ScrollViewer>
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
       <Grid Margin="0,0,0,10">
         <StackPanel x:Name="DevicePage">
@@ -148,7 +150,15 @@
           <TextBlock Text="{DynamicResource Profiles}" Style="{StaticResource Heading}"/>
           <StackPanel x:Name="JsonProfiles">
             <TextBlock Text="{DynamicResource ProfileNote}" Style="{StaticResource Hint}"/>
-            <WrapPanel Margin="0,16,0,0">
+            <Border Style="{StaticResource Box}" Margin="0,12,0,0">
+              <DockPanel>
+                <Button x:Name="SaveCurve" DockPanel.Dock="Right" Content="{DynamicResource Create}" Margin="12,0,0,0" Click="SaveCurveClicked"/>
+                <TextBlock Text="{DynamicResource ProfileName}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                <TextBox x:Name="CurveName" MaxLength="64" TextChanged="CurveNameChanged" AutomationProperties.Name="{DynamicResource ProfileName}"/>
+              </DockPanel>
+            </Border>
+            <StackPanel x:Name="CurveList"/>
+            <WrapPanel Margin="-10,16,0,0">
               <Button x:Name="ImportEq" Content="{DynamicResource ImportEqText}" Click="ProfileFile"/>
               <Button x:Name="ExportEq" Content="{DynamicResource ExportEqText}" Click="ProfileFile"/>
             </WrapPanel>
@@ -202,6 +212,15 @@
           <Border Style="{StaticResource Box}">
             <CheckBox x:Name="TrayOption" Content="{DynamicResource Tray}" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
           </Border>
+          <Border x:Name="StartupBox" Style="{StaticResource Box}">
+            <StackPanel>
+              <CheckBox x:Name="StartupOption" Content="{DynamicResource StartupLabel}" Checked="StartupToggled" Unchecked="StartupToggled"/>
+              <TextBlock x:Name="StartupHint" Style="{StaticResource Hint}"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Box}">
+            <CheckBox x:Name="BatteryOption" Content="{DynamicResource BatteryNotice}" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+          </Border>
           <Border Style="{StaticResource Box}">
             <DockPanel>
               <Button Content="{DynamicResource Export}" DockPanel.Dock="Right" Click="ExportClicked"/>
@@ -235,18 +254,7 @@
                 <TextBlock x:Name="ReceiverHint" Style="{StaticResource Hint}"/>
               </StackPanel>
             </Border>
-            <Border Style="{StaticResource Box}">
-              <DockPanel>
-                <Button x:Name="LaunchButton" DockPanel.Dock="Right" Content="{DynamicResource Launch}" Margin="12,0,0,0"
-                        VerticalAlignment="Center" Click="SwitchClicked"/>
-                <StackPanel>
-                  <TextBlock Text="{DynamicResource Try}" FontWeight="SemiBold"/>
-                  <TextBlock Text="{DynamicResource How}" Style="{StaticResource Hint}"/>
-                </StackPanel>
-              </DockPanel>
-            </Border>
           </StackPanel>
-          <Button x:Name="LeaveButton" Content="{DynamicResource Leave}" Click="SwitchClicked" Margin="0,4,0,0" HorizontalAlignment="Right"/>
         </StackPanel>
       </Grid>
     </ScrollViewer>

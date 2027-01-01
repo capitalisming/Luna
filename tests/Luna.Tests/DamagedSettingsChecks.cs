@@ -40,7 +40,7 @@ internal static class DamagedSettingsChecks
     }
 
     private static bool Defaults(LocalData data) =>
-        data is { Settings: { Language: "ru", Theme: Theme.System }, Profiles.Length: 0, Window: null, Schema: 2 };
+        data is { Settings: { Language: "ru", Theme: Theme.System }, Profiles.Length: 0, Window: null, Schema: 3 };
 
     private static byte[] Text(string value) => Encoding.UTF8.GetBytes(value);
 
@@ -223,11 +223,11 @@ internal static class DamagedSettingsChecks
 
         foreach (var (name, json) in new[]
         {
-            ("same shape", """{"Schema":3,"Settings":{"Language":"zh"},"Profiles":[]}"""),
+            ("same shape", """{"Schema":4,"Settings":{"Language":"zh"},"Profiles":[]}"""),
             ("newer profile", """{"Schema":2,"Profiles":[{"Schema":2}]}"""),
-            ("changed settings type", """{"Schema":3,"Settings":"compact"}"""),
-            ("changed profiles type", """{"Schema":3,"Profiles":{"sim.gm01":[]}}"""),
-            ("changed theme type", """{"Schema":3,"Settings":{"Language":"zh","Theme":"Amoled"}}""")
+            ("changed settings type", """{"Schema":4,"Settings":"compact"}"""),
+            ("changed profiles type", """{"Schema":4,"Profiles":{"sim.gm01":[]}}"""),
+            ("changed theme type", """{"Schema":4,"Settings":{"Language":"zh","Theme":"Amoled"}}""")
         })
             yield return ($"future schema, {name}: never overwritten", async () =>
             {

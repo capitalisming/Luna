@@ -17,11 +17,10 @@ internal sealed class DesktopHost : IDashboardHost
 {
     private readonly LocalStore store;
     private readonly LocalLog log;
-    private SimulatedDevice? simulator;
+    private readonly SimulatedDevice? simulator;
     private readonly Window window;
-    private DeviceController controller;
+    private readonly DeviceController controller;
     private readonly DispatcherTimer monitor = new(DispatcherPriority.Background);
-    private bool switching;
     private int retries;
     private bool writing, failedWrite;
     private Task checking = Task.CompletedTask;
@@ -61,7 +60,7 @@ internal sealed class DesktopHost : IDashboardHost
     private async void MonitorTick(object? sender, EventArgs e)
     {
         monitor.Stop();
-        if (IsSimulator || closing || suspended || switching || writing) return;
+        if (IsSimulator || closing || suspended || writing) return;
         if (State.Status == Connection.Connected) await CheckAsync();
         else { retries++; await ScanAsync(); }
     }
@@ -74,7 +73,7 @@ internal sealed class DesktopHost : IDashboardHost
     /// <summary>Other programs can change the EQ at any time. The headset cannot lock it, so read it right before use.</summary>
     public async Task VerifyCurveAsync()
     {
-        if (IsSimulator || closing || suspended || switching || writing) return;
+        if (IsSimulator || closing || suspended || writing) return;
         monitor.Stop();
         await IdleAsync();
         if (!Fresh && State.Confirmed?.Sound?.Eq != null) await (checking = ReadCurveAsync());
@@ -121,7 +120,7 @@ internal sealed class DesktopHost : IDashboardHost
     private void Schedule()
     {
         monitor.Stop();
-        if (IsSimulator || closing || suspended || switching || writing) return;
+        if (IsSimulator || closing || suspended || writing) return;
         if (State.Status == Connection.Connected)
         {
             retries = 0;
@@ -138,7 +137,7 @@ internal sealed class DesktopHost : IDashboardHost
     public Task DevicesChangedAsync()
     {
         // A write verifies the receiver itself. Interrupting it would hide its result.
-        if (IsSimulator || closing || suspended || switching || writing) return Task.CompletedTask;
+        if (IsSimulator || closing || suspended || writing) return Task.CompletedTask;
         // The user has to see how a failed change ended. Only an explicit refresh clears it.
         if (failedWrite) return Task.CompletedTask;
         if (State.Status != Connection.Connected) return RescanAsync();
@@ -148,7 +147,7 @@ internal sealed class DesktopHost : IDashboardHost
 
     public async Task SubmitAsync(Change change)
     {
-        if (IsSimulator || switching || writing || suspended || closing)
+        if (IsSimulator || writing || suspended || closing)
             throw new DeviceException(Fault.Busy);
         monitor.Stop();
         writing = true;
@@ -200,20 +199,41 @@ internal sealed class DesktopHost : IDashboardHost
         };
     }
 
-    public async Task<Curve?> ImportCurveAsync()
+    public async Task<ImportedCurve?> ImportCurveAsync()
     {
-        var dialog = new OpenFileDialog { DefaultExt = ".json", Filter = "Luna EQ|*.json" };
+        var dialog = new OpenFileDialog { Filter = "Luna EQ, Equalizer APO|*.json;*.txt" };
         if (dialog.ShowDialog(window) != true) return null;
         if (new FileInfo(dialog.FileName).Length > 65536) throw new DeviceException(Fault.Invalid);
-        return SoundProfiles.Import(await File.ReadAllTextAsync(dialog.FileName));
+        return ReadCurve(dialog.FileName, await File.ReadAllTextAsync(dialog.FileName));
+    }
+
+    internal static ImportedCurve ReadCurve(string fileName, string text)
+    {
+        string name = Cut(Path.GetFileNameWithoutExtension(fileName).Trim(), 64).TrimEnd();
+        if (Path.GetExtension(fileName).Equals(".json", StringComparison.OrdinalIgnoreCase))
+            return new(name, SoundProfiles.Import(text), []);
+        if (!Path.GetExtension(fileName).Equals(".txt", StringComparison.OrdinalIgnoreCase)) throw new DeviceException(Fault.Invalid);
+        var result = EqualizerApo.Parse(text);
+        // The headset stores steps of 1/256. Use them right away, or the readback would look like another curve.
+        return new(name, SoundProfiles.Normalize(result.Curve ?? throw new DeviceException(Fault.Invalid)),
+            result.More > 0 ? [.. result.Skipped, $"… +{result.More}"] : result.Skipped);
+    }
+
+    // Never leaves half of a character that takes two.
+    private static string Cut(string text, int length) =>
+        text.Length <= length ? text : text[..(char.IsHighSurrogate(text[length - 1]) ? length - 1 : length)];
+
+    internal static string WriteCurve(string fileName, Curve curve)
+    {
+        if (Path.GetExtension(fileName).Equals(".txt", StringComparison.OrdinalIgnoreCase)) return EqualizerApo.Format(curve);
+        return SoundProfiles.Export(Cut(Path.GetFileNameWithoutExtension(fileName), 80), curve);
     }
 
     public async Task ExportCurveAsync(Curve curve)
     {
-        var dialog = new SaveFileDialog { FileName = "GM01 Pro EQ", DefaultExt = ".json", Filter = "Luna EQ|*.json" };
+        var dialog = new SaveFileDialog { FileName = "GM01 Pro EQ", DefaultExt = ".json", Filter = "Luna EQ|*.json|Equalizer APO|*.txt" };
         if (dialog.ShowDialog(window) != true) return;
-        string name = Path.GetFileNameWithoutExtension(dialog.FileName);
-        await File.WriteAllTextAsync(dialog.FileName, SoundProfiles.Export(name.Length > 80 ? name[..80] : name, curve));
+        await File.WriteAllTextAsync(dialog.FileName, WriteCurve(dialog.FileName, curve));
     }
 
     public event Action? AppearanceChanged;
@@ -273,44 +293,17 @@ internal sealed class DesktopHost : IDashboardHost
         if (window.IsVisible && window.WindowState != WindowState.Minimized) Changed?.Invoke();
     }
 
-    public async Task SwitchModeAsync()
-    {
-        if (switching || closing || suspended || writing) return;
-        monitor.Stop();
-        switching = true;
-        try
-        {
-            controller.Changed -= OnState;
-            await controller.DisposeAsync();
-            if (closing) return;
-            simulator = IsSimulator ? null : new SimulatedDevice();
-            IDeviceBackend backend = simulator is null ? new LiveBackend() : simulator;
-            controller = new DeviceController(backend);
-            controller.Changed += OnState;
-            controller.Unexpected += OnUnexpected;
-            log.Record(IsSimulator ? "Simulator" : "Inventory");
-            Forget();
-            if (suspended) await controller.SuspendAsync();
-            else await ScanAsync();
-            if (!closing && suspended && controller.State.Status != Connection.Suspended)
-                await controller.SuspendAsync();
-            if (!closing && !suspended && controller.State.Status == Connection.Suspended)
-                await ScanAsync();
-        }
-        finally { switching = false; Notify(); Schedule(); }
-    }
-
     /// <summary>The user asks for the current settings, so whatever is found needs no warning.</summary>
     public Task RefreshAsync()
     {
-        if (switching || suspended || closing || writing) return Task.CompletedTask;
+        if (suspended || closing || writing) return Task.CompletedTask;
         Forget();
         return RescanAsync();
     }
 
     private Task RescanAsync()
     {
-        if (switching || suspended || closing || writing) return Task.CompletedTask;
+        if (suspended || closing || writing) return Task.CompletedTask;
         retries = 0;
         monitor.Stop();
         return ScanAsync();
@@ -329,21 +322,20 @@ internal sealed class DesktopHost : IDashboardHost
         if (closing) return Task.CompletedTask;
         monitor.Stop();
         suspended = sleep;
-        if (switching) return Task.CompletedTask;
         log.Record(sleep ? "Suspend" : "Resume");
         return sleep ? controller.SuspendAsync() : RescanAsync();
     }
 
     public Task SimulateAsync(Scenario scenario)
     {
-        if (switching || simulator == null || !Enum.IsDefined(scenario) || closing || suspended) return Task.CompletedTask;
+        if (simulator == null || !Enum.IsDefined(scenario) || closing || suspended) return Task.CompletedTask;
         simulator.Scenario = scenario;
         return RefreshAsync();
     }
 
     public async Task ApplyAsync(int level)
     {
-        if (switching || closing || suspended || writing) return;
+        if (closing || suspended || writing) return;
         monitor.Stop();
         try { await controller.ApplyAsync(new(level)); }
         catch (DeviceException e) { log.Record(e.Fault.ToString()); Notify(); }
@@ -364,6 +356,38 @@ internal sealed class DesktopHost : IDashboardHost
     {
         if (closing || !Profiles.Any(p => p.Id == id)) return Task.CompletedTask;
         data = data with { Profiles = data.Profiles.Where(p => p.Id != id).ToArray() };
+        return PersistAsync();
+    }
+
+    public IReadOnlyList<SavedCurve> Curves => data.Curves ?? [];
+
+    private SavedCurve? Named(string name) =>
+        Curves.FirstOrDefault(c => StringComparer.OrdinalIgnoreCase.Equals(c.Name, name.Trim()));
+
+    public async Task SaveCurveAsync(string name, Curve curve)
+    {
+        if (closing) return;
+        var old = Named(name);
+        var saved = new SavedCurve(old?.Id ?? Guid.NewGuid(), name.Trim(), curve, DateTimeOffset.UtcNow);
+        if (!LocalStore.Valid(saved)) throw new DeviceException(Fault.Invalid);
+        if (old == null && Curves.Count >= LocalStore.Limit) { StorageError = true; Notify(); return; }
+        data = data with { Curves = [.. Curves.Where(c => c != old), saved] };
+        await PersistAsync();
+    }
+
+    public async Task RenameCurveAsync(Guid id, string name)
+    {
+        if (closing || Curves.FirstOrDefault(c => c.Id == id) is not { } old) return;
+        var renamed = old with { Name = name.Trim(), ModifiedAt = DateTimeOffset.UtcNow };
+        if (!LocalStore.Valid(renamed) || Named(name) is { } other && other.Id != id) throw new DeviceException(Fault.Invalid);
+        data = data with { Curves = [.. Curves.Select(c => c.Id == id ? renamed : c)] };
+        await PersistAsync();
+    }
+
+    public Task DeleteCurveAsync(Guid id)
+    {
+        if (closing || !Curves.Any(c => c.Id == id)) return Task.CompletedTask;
+        data = data with { Curves = [.. Curves.Where(c => c.Id != id)] };
         return PersistAsync();
     }
 

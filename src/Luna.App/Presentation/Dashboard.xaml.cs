@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 using Luna.Core;
@@ -20,7 +21,7 @@ public partial class Headset : Viewbox
 public partial class Dashboard : UserControl
 {
     private readonly IDashboardHost host;
-    private bool updating, applying, switching;
+    private bool updating, applying;
     private string? failure;
     private string? language;
     private (bool Dark, bool Contrast)? palette;
@@ -30,17 +31,23 @@ public partial class Dashboard : UserControl
     private string T(string key) => Words.Get(key, host.Settings.Language);
     private CultureInfo Culture => CultureInfo.GetCultureInfo(host.Settings.Language);
     private string ValueText(int value) => value.ToString(Culture);
-    private bool CanApply => host.IsSimulator && !switching && !applying &&
+    private bool CanApply => host.IsSimulator && !applying &&
         host.State is { Status: Connection.Connected, Stale: false, Pending: null,
             Confirmed: { Linked: true, Capabilities.DemoLevel: Support.Supported, DemoLevel: >= 0 and <= 100 } };
 
     private Sound? Live => !host.IsSimulator && host.State is { Status: Connection.Connected, Stale: false,
         Confirmed: { Linked: true, Sound: { } sound } } ? sound : null;
-    private bool CanChange => Live is { Editable: true } && !host.State.Saving && !switching && !applying;
+    private bool CanChange => Live is { Editable: true } && !host.State.Saving && !applying;
 
     private readonly bool diagnostics;
     private bool syncingTone;
     private bool glass;
+    private SavedCurve[] curves = [];
+    private string? skipped;
+    /// <summary>Set only by the installed app. Without it the option stays hidden.</summary>
+    internal Autostart? Startup { get; set; }
+    /// <summary>Asks a yes or no question: title, text.</summary>
+    internal Func<string, string, bool> Confirm { get; set; }
 
     public Dashboard(IDashboardHost host, bool diagnostics = false)
     {
@@ -48,6 +55,8 @@ public partial class Dashboard : UserControl
         this.diagnostics = diagnostics;
         InitializeComponent();
         DeviceTab.IsChecked = true;
+        Confirm = (title, text) => MessageBox.Show(Window.GetWindow(this), text, title,
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
         Editor.PresetChanged += SyncTone;
         Editor.Submit += async curve => await SubmitAsync(sound => new SetCurve(sound, curve));
         SizeChanged += (_, _) =>
@@ -74,7 +83,7 @@ public partial class Dashboard : UserControl
 
     public TrayPanel CreateTrayPanel(Action open, Action exit)
     {
-        trayPanel = new TrayPanel(open, exit);
+        trayPanel = new TrayPanel(open, exit, index => ChooseFromTrayAsync(index, open), VerifyAsync);
         Render();
         return trayPanel;
     }
@@ -85,6 +94,11 @@ public partial class Dashboard : UserControl
     private async void ToneOpened(object? sender, EventArgs e)
     {
         choosing = true;
+        await VerifyAsync();
+    }
+
+    private async Task VerifyAsync()
+    {
         // Not through RunAsync, which would clear a notice about an earlier failure.
         try { await host.VerifyCurveAsync(); }
         catch (Exception error) when (error is not OutOfMemoryException) { failure = "Failure"; }
@@ -94,18 +108,51 @@ public partial class Dashboard : UserControl
     private void ToneClosed(object? sender, EventArgs e) => Dispatcher.InvokeAsync(
         () => choosing = ToneBox.IsDropDownOpen, System.Windows.Threading.DispatcherPriority.Input);
 
-    private void ToneChanged(object sender, SelectionChangedEventArgs e)
+    private async void ToneChanged(object sender, SelectionChangedEventArgs e)
     {
         if (syncingTone || updating) return;
         // A choice from the open list applies at once. The wheel or arrow keys on the closed box only stage a draft.
-        Editor.SelectPreset(ToneBox.SelectedIndex);
-        if (choosing && !host.CurveChanged) Editor.ApplyPreset();
+        await ChooseAsync(ToneBox.SelectedIndex, choosing);
+    }
+
+    // Presets come first, then the user's curves, then the disabled entry for any other curve.
+    private int Tones => BandEditor.PresetNames.Length + curves.Length;
+    private int ToneOf(Curve curve)
+    {
+        int preset = BandEditor.PresetOf(curve);
+        if (preset >= 0) return preset;
+        int own = Array.FindIndex(curves, c => c.Curve == curve);
+        return own >= 0 ? BandEditor.PresetNames.Length + own : Tones;
+    }
+
+    /// <summary>Puts a tone into the editor and applies it if nothing needs the user's attention first.</summary>
+    private async Task<bool> ChooseAsync(int index, bool apply)
+    {
+        if (index < 0 || index >= Tones) return false;
+        if (index < BandEditor.PresetNames.Length) Editor.SelectPreset(index);
+        else Editor.Stage(curves[index - BandEditor.PresetNames.Length].Curve);
+        if (!apply || host.CurveChanged || Editor.Ready() is not { } curve) return false;
+        await SubmitAsync(sound => new SetCurve(sound, curve));
+        return failure == null && !host.CurveChanged;
+    }
+
+    private async Task ChooseFromTrayAsync(int index, Action open)
+    {
+        if (!CanChange || Live?.Eq is not { } current) return;
+        // The headset may hold this curve under another name, for example as a preset.
+        bool same = ToneOf(current) == index || curves.ElementAtOrDefault(index - BandEditor.PresetNames.Length)?.Curve == current;
+        if (same && !host.CurveChanged) return;
+        if (!await ChooseAsync(index, true))
+        {
+            DeviceTab.IsChecked = true;
+            open();
+        }
     }
 
     private void SyncTone()
     {
         syncingTone = true;
-        ToneBox.SelectedIndex = Editor.PresetIndex;
+        ToneBox.SelectedIndex = !host.IsSimulator ? ToneOf(Editor.ToCurve()) : Editor.DemoPreset is >= 0 and var preset ? preset : Tones;
         syncingTone = false;
     }
 
@@ -151,19 +198,31 @@ public partial class Dashboard : UserControl
                 language = settings.Language;
                 Language = XmlLanguage.GetLanguage(language);
                 foreach (var key in Words.Keys) Resources[key] = T(key);
-                ToneBox.ItemsSource = BandEditor.PresetNames.Select(name => new ComboBoxItem { Content = T(name) })
-                    .Append(new ComboBoxItem { Content = T("Custom"), IsEnabled = false }).ToArray();
                 LanguageBox.ItemsSource = new[] { T("English"), T("Russian"), T("Chinese") };
                 Output.ItemsSource = new[] { new ComboBoxItem { Content = T("GainHigh") },
                     new ComboBoxItem { Content = T("GainMid") }, new ComboBoxItem { Content = T("GainLow"), IsEnabled = false } };
                 ThemeBox.ItemsSource = Enum.GetNames<Theme>().Select(T).ToArray();
                 Choices.ItemsSource = Enum.GetNames<Scenario>().Select(T).ToArray();
             }
+            var own = host.IsSimulator ? [] : host.Curves.OrderBy(c => c.Name, StringComparer.Create(Culture, true)).ToArray();
+            if (translated || !own.SequenceEqual(curves))
+            {
+                curves = own;
+                ToneBox.ItemsSource = ToneNames().Select(name => new ComboBoxItem { Content = name })
+                    .Append(new ComboBoxItem { Content = T("Custom"), IsEnabled = false }).ToArray();
+                ListCurves();
+            }
             LanguageBox.SelectedIndex = Preferences.Languages.IndexOf(settings.Language);
             ThemeBox.SelectedIndex = (int)settings.Theme;
             Choices.SelectedIndex = (int)host.Scenario;
             Logging.IsChecked = settings.Diagnostics;
             TrayOption.IsChecked = settings.CloseToTray;
+            BatteryOption.IsChecked = settings.LowBattery;
+            var startup = Startup?.State;
+            StartupBox.Visibility = Show(startup != null);
+            StartupOption.IsChecked = startup == AutostartState.On;
+            StartupHint.Visibility = Show(startup is AutostartState.Moved or AutostartState.Blocked);
+            StartupHint.Text = T(startup == AutostartState.Moved ? "StartupMoved" : "StartupBlocked");
             Notice.Text = string.Join("\n", Notices());
             Notice.Visibility = Show(Notice.Text.Length > 0);
 
@@ -179,7 +238,7 @@ public partial class Dashboard : UserControl
             Editor.Sync(sim, translated);
             if (!sim) Editor.LoadHardware(sound?.Eq, translated);
             SyncTone();
-            LeaveButton.Visibility = DemoProfiles.Visibility = Show(sim);
+            DemoProfiles.Visibility = Show(sim);
             JsonProfiles.Visibility = Show(!sim);
             ProfileTab.Visibility = Show(sim || hasEq);
             ToneBox.Visibility = Editor.Visibility;
@@ -206,8 +265,7 @@ public partial class Dashboard : UserControl
                 state.Status == Connection.Disconnected ? T("NotFound") : message;
             ReceiverHint.Text = T(wired ? "WiredHelp" : !present ? "PlugIn" : current ? "ReceiverLinked" : "Passive");
             ReceiverHint.Visibility = Show(present || state.Status == Connection.Disconnected);
-            LaunchButton.IsEnabled = LeaveButton.IsEnabled = !switching && !applying && state.Status != Connection.Suspended;
-            RefreshButton.IsEnabled = Retry.IsEnabled = !switching && !applying && !state.Saving && state.Status is not
+            RefreshButton.IsEnabled = Retry.IsEnabled = !applying && !state.Saving && state.Status is not
                 (Connection.Discovering or Connection.Connecting or Connection.Reconnecting or Connection.Suspended);
             Charge.Visibility = Visibility.Collapsed;
             if (current && reading is { Capabilities.Battery: Support.Supported, BatteryPercent: int percent and >= 0 and <= 100 })
@@ -218,7 +276,7 @@ public partial class Dashboard : UserControl
             }
 
             RenderSound(sound, state.Endpoints, message);
-            trayPanel?.Update(this, sim);
+            trayPanel?.Update(this, sim, sim ? [] : ToneNames(), sound?.Eq is { } confirmed ? ToneOf(confirmed) : -1, CanChange && hasEq);
             if (!ReferenceEquals(state, previous))
             {
                 Level.Value = current ? reading!.DemoLevel ?? 0 : 0;
@@ -230,7 +288,7 @@ public partial class Dashboard : UserControl
             Level.IsEnabled = CanApply;
             LevelLabel.Text = current && reading?.DemoLevel != null ? ValueText((int)Level.Value) : "—";
             ApplyButton.IsEnabled = CanApply && Level.Value != reading?.DemoLevel;
-            Choices.IsEnabled = !switching && !applying && state.Pending == null;
+            Choices.IsEnabled = !applying && state.Pending == null;
             if (sim) RenderProfiles(translated);
             else if (shown.Length != 0)
             {
@@ -246,6 +304,7 @@ public partial class Dashboard : UserControl
         if (host.StorageError) yield return T("Storage");
         if (host.CurveChanged) yield return T("CurveChanged");
         if (failure != null) yield return T(failure);
+        if (failure == "ImportSkipped" && skipped != null) yield return skipped;
     }
 
     private void RenderSound(Sound? sound, Sound? endpoints, string message)
@@ -278,6 +337,9 @@ public partial class Dashboard : UserControl
         Output.IsEnabled = CanChange && sound?.Gain is OutputGain.High or OutputGain.Mid;
         ImportEq.IsEnabled = Editor.IsEnabled;
         ExportEq.IsEnabled = sound?.Eq != null;
+        SaveCurve.IsEnabled = CanSaveCurve();
+        foreach (var row in CurveList.Children.OfType<Border>())
+            ((DockPanel)row.Child).Children.OfType<Button>().Last().IsEnabled = Editor.IsEnabled;
 
         MicInfo.Text = T(sim ? "MicDemo" : sound == null ? "MicOffline" : sound.Enc == null ? "MicUnknown" : "MicHelp");
         Firmware.Text = sound == null ? "" : T("FirmwareLabel") + " " + (sound.Firmware ?? "—") +
@@ -312,8 +374,7 @@ public partial class Dashboard : UserControl
                 AutomationProperties.SetName(apply, T("Apply") + " " + profile.Name);
                 delete.Click += async (_, _) =>
                 {
-                    if (MessageBox.Show(Window.GetWindow(this), T("ConfirmDelete"), profile.Name,
-                        MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+                    if (Confirm(profile.Name, T("ConfirmDelete")))
                         await RunAsync(() => host.DeleteProfileAsync(profile.Id));
                 };
                 apply.Click += async (_, _) =>
@@ -366,7 +427,7 @@ public partial class Dashboard : UserControl
     {
         if (updating) return;
         await RunAsync(() => host.ConfigureAsync(new(Preferences.Languages[LanguageBox.SelectedIndex],
-            (Theme)ThemeBox.SelectedIndex, TrayOption.IsChecked == true, Logging.IsChecked == true)));
+            (Theme)ThemeBox.SelectedIndex, TrayOption.IsChecked == true, Logging.IsChecked == true, BatteryOption.IsChecked == true)));
     }
 
     private async void ScenarioChanged(object sender, SelectionChangedEventArgs e)
@@ -445,8 +506,7 @@ public partial class Dashboard : UserControl
         if (updating || Output.SelectedIndex < 0) return;
         var next = (OutputGain)Output.SelectedIndex;
         if (next == Live?.Gain) return;
-        if (next == OutputGain.High && MessageBox.Show(Window.GetWindow(this), T("ConfirmGain"), T("GainLabel"),
-            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (next == OutputGain.High && !Confirm(T("GainLabel"), T("ConfirmGain")))
         {
             Render();
             return;
@@ -461,13 +521,100 @@ public partial class Dashboard : UserControl
             if (Live?.Eq != null) await RunAsync(() => host.ExportCurveAsync(Editor.ToCurve()));
             return;
         }
+        ImportedCurve? file = null;
         await RunAsync(async () =>
         {
-            if (await host.ImportCurveAsync() is not { } curve) return;
+            file = await host.ImportCurveAsync();
+            if (file == null) return;
             if (!CanChange || Live?.Eq == null) throw new DeviceException(Fault.Busy);
-            Editor.Stage(curve);
+            Editor.Stage(file.Curve);
+            CurveName.Text = file.Name;
             DeviceTab.IsChecked = true;
         }, "ImportFailed");
+        if (failure != null || file is not { Skipped.Count: > 0 }) return;
+        failure = "ImportSkipped";
+        skipped = string.Join("\n", file.Skipped);
+        Render();
+    }
+
+    private IEnumerable<string> ToneNames() => BandEditor.PresetNames.Select(T).Concat(curves.Select(c => c.Name));
+
+    private void ListCurves()
+    {
+        CurveList.Children.Clear();
+        foreach (var curve in curves)
+        {
+            var row = new DockPanel();
+            Button Add(string key, Func<Task> action)
+            {
+                var button = new Button { Content = T(key), Margin = new(8, 0, 0, 0) };
+                AutomationProperties.SetName(button, T(key) + " " + curve.Name);
+                button.Click += async (_, _) => await action();
+                DockPanel.SetDock(button, Dock.Right);
+                row.Children.Add(button);
+                return button;
+            }
+            Add("Delete", async () =>
+            {
+                if (Confirm(curve.Name, T("ConfirmDelete"))) await RunAsync(() => host.DeleteCurveAsync(curve.Id));
+            });
+            Add("Rename", () => { Rename(row, curve); return Task.CompletedTask; });
+            Add("Apply", async () =>
+            {
+                DeviceTab.IsChecked = true;
+                await ChooseAsync(BandEditor.PresetNames.Length + Array.IndexOf(curves, curve), true);
+            });
+            row.Children.Add(new TextBlock { Text = curve.Name, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+            CurveList.Children.Add(new Border { Style = (Style)Resources["Box"], Child = row });
+        }
+    }
+
+    private void Rename(DockPanel row, SavedCurve curve)
+    {
+        if (row.Children[^1] is TextBox) return;
+        var label = row.Children[^1];
+        var box = new TextBox { Text = curve.Name, MaxLength = 64 };
+        AutomationProperties.SetName(box, T("ProfileName") + " " + curve.Name);
+        void Close()
+        {
+            if (row.Children[^1] != box) return;
+            row.Children.Remove(box);
+            row.Children.Add(label);
+        }
+        box.LostKeyboardFocus += (_, _) => Close();
+        box.KeyDown += async (_, e) =>
+        {
+            if (e.Key is not (Key.Enter or Key.Escape)) return;
+            e.Handled = true;
+            string name = box.Text;
+            Close();
+            if (e.Key == Key.Enter) await RunAsync(() => host.RenameCurveAsync(curve.Id, name), "NameTaken");
+        };
+        row.Children.Remove(label);
+        row.Children.Add(box);
+        box.Focus();
+        box.SelectAll();
+    }
+
+    private SavedCurve? Namesake() => host.Curves.FirstOrDefault(c =>
+        StringComparer.OrdinalIgnoreCase.Equals(c.Name, CurveName.Text.Trim()));
+    private bool CanSaveCurve() => Live?.Eq != null && !string.IsNullOrWhiteSpace(CurveName.Text) && CurveName.Text.Trim().Length <= 64 &&
+        !CurveName.Text.Any(char.IsControl) && (host.Curves.Count < LocalStore.Limit || Namesake() != null);
+
+    private void CurveNameChanged(object sender, TextChangedEventArgs e) => SaveCurve.IsEnabled = CanSaveCurve();
+
+    private async void SaveCurveClicked(object sender, RoutedEventArgs e)
+    {
+        if (!CanSaveCurve() || Namesake() is { } old && !Confirm(old.Name, T("ConfirmReplace"))) return;
+        await RunAsync(() => host.SaveCurveAsync(CurveName.Text.Trim(), Editor.ToCurve()));
+        if (failure == null && !host.StorageError) CurveName.Clear();
+    }
+
+    private async void StartupToggled(object sender, RoutedEventArgs e)
+    {
+        if (updating || Startup is not { } startup) return;
+        bool on = StartupOption.IsChecked == true;
+        await RunAsync(() => { startup.Set(on); return Task.CompletedTask; });
     }
 
     private bool IsReplacement() => host.Profiles.Any(p =>
@@ -480,28 +627,10 @@ public partial class Dashboard : UserControl
     private async void SaveClicked(object sender, RoutedEventArgs e)
     {
         if (!ValidName()) return;
-        if (IsReplacement() && MessageBox.Show(Window.GetWindow(this), T("ConfirmReplace"), ProfileName.Text.Trim(),
-            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (IsReplacement() && !Confirm(ProfileName.Text.Trim(), T("ConfirmReplace"))) return;
         SaveButton.IsEnabled = false;
         await RunAsync(() => host.SaveProfileAsync(ProfileName.Text.Trim(), (int)Preset.Value));
         if (failure == null && !host.StorageError) ProfileName.Clear();
-    }
-
-    private async void SwitchClicked(object sender, RoutedEventArgs e)
-    {
-        if (switching || applying) return;
-        switching = true;
-        ProfileName.Clear();
-        DeviceTab.IsChecked = true;
-        Scroller.ScrollToHome();
-        Render();
-        try { await RunAsync(host.SwitchModeAsync); }
-        finally
-        {
-            switching = false;
-            previous = null;
-            Render();
-        }
     }
 
     private async void ApplyClicked(object sender, RoutedEventArgs e) => await ApplyAsync((int)Level.Value);

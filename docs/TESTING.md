@@ -4,10 +4,10 @@ Build Luna.sln in Release first. Tests are executable projects with nonzero fail
 
 | Scope | Command | Result on development host |
 | --- | --- | --- |
-| Core and integration | dotnet run --project tests/Luna.Tests -c Release --no-build | 133 checks passed |
+| Core and integration | dotnet run --project tests/Luna.Tests -c Release --no-build | 211 checks passed |
 | Hardware protocol fixtures | dotnet run --project tests/Luna.HardwareTests -c Release --no-build -- --offline | Software only, no receiver needed |
 | Desktop hardware references | dotnet run --project tests/Luna.Tests -c Release --no-build -- --desktop-boundary src/Luna.App/bin/Release/net11.0-windows/Luna.dll | Only the LiveBackend constructor, SoundProfiles and response math may be referenced |
-| Offscreen WPF controls, interactive desktop | dotnet run --project tests/Luna.UITests -c Release --no-build | 464 checks passed |
+| Offscreen WPF controls, interactive desktop | dotnet run --project tests/Luna.UITests -c Release --no-build | 544 checks passed |
 | Simulator shell | Luna.exe --smoke --simulator | Connected, level readback, local profile, detach, reconnect, theme and language switch |
 | Absence | Luna.exe --smoke --simulator --absent | Disconnected, no battery |
 | Live shell, queries the headset | Luna.exe --smoke | Not run for 0.2.0 |

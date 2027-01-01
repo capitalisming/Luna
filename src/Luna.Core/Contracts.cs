@@ -35,11 +35,12 @@ public interface IDeviceSession : IAsyncDisposable
     Task<Reading> ApplyAsync(SetDemoLevel command, CancellationToken token);
 }
 
-public sealed record Preferences(string Language, Theme Theme = Theme.System, bool CloseToTray = true, bool Diagnostics = false)
+public sealed record Preferences(string Language, Theme Theme = Theme.System, bool CloseToTray = true, bool Diagnostics = false, bool LowBattery = true)
 {
     public static ImmutableArray<string> Languages { get; } = ["en", "ru", "zh"];
     /// <summary>The supported language of a culture, otherwise English.</summary>
     public static string LanguageOf(CultureInfo culture) =>
         Languages.Contains(culture.TwoLetterISOLanguageName) ? culture.TwoLetterISOLanguageName : "en";
 }
+public sealed record SavedCurve(Guid Id, string Name, Curve Curve, DateTimeOffset ModifiedAt);
 public sealed record Profile(Guid Id, string Name, string ModelId, int DemoLevel, DateTimeOffset ModifiedAt, int Schema = 1);

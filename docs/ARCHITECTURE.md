@@ -16,7 +16,7 @@ The graph is acyclic. Windows integration lives in App and the hardware backend.
 
 ## Control and data flow
 
-Program selects a backend on startup. DesktopHost holds exactly one controller. Switching mode unsubscribes and disposes the previous controller, then creates a new one. The simulator is never selected silently when a receiver is missing.
+Program selects one backend on startup and DesktopHost keeps one controller for it. The simulator runs only with `--simulator` and is never selected when a receiver is missing.
 
 Dashboard → IDashboardHost → DeviceController → IDeviceBackend → IDeviceSession.
 A state change posts to WPF Dispatcher. The host reads the newest immutable snapshot, updates the tray and notifies a visible Dashboard. A hidden dashboard skips rendering. Profiles remain local, separate from confirmed state. No hardware protocol exists in presentation.

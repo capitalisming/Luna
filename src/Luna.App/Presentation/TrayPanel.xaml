@@ -1,7 +1,7 @@
 <UserControl x:Class="Luna.App.Presentation.TrayPanel"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Width="310" Foreground="{DynamicResource Ink}" Background="{DynamicResource Paper}">
+ Width="310" Foreground="{DynamicResource Ink}" Background="{DynamicResource Panel}">
   <StackPanel Margin="18">
     <DockPanel>
       <Path Data="{DynamicResource MoonSound}" Width="27" Height="40" Stretch="Uniform"
@@ -13,7 +13,10 @@
     </DockPanel>
     <TextBlock x:Name="Link" Margin="0,14,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
     <TextBlock x:Name="BatteryText" Foreground="{DynamicResource Muted}"/>
-    <Border BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0" Margin="0,15,0,0" Padding="0,12,0,0">
+    <ScrollViewer MaxHeight="330" Margin="-10,12,-10,0" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel x:Name="Tones"/>
+    </ScrollViewer>
+    <Border BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,12,0,0">
       <DockPanel>
         <Button x:Name="ExitButton" Content="{DynamicResource TrayExit}" DockPanel.Dock="Right" Margin="8,0,0,0"/>
         <Button x:Name="OpenButton" Content="{DynamicResource TrayOpen}"/>

@@ -66,15 +66,19 @@ internal static class Program
                     discovery.Stop();
                 }
                 var scan = ScanAsync();
-                var dashboard = new Dashboard(host);
+                var dashboard = new Dashboard(host) { Startup = probe || simulator ? null : Autostart.ForLuna() };
                 window.Content = dashboard;
                 WindowMaterial.Attach(window, dashboard, host);
-                window.Show();
+                shell.Attach(dashboard);
+                // Even a hidden window needs its handle for messages about USB devices and sleep.
+                if (args.Contains("--tray")) new WindowInteropHelper(window).EnsureHandle();
+                else window.Show();
                 host.Notify();
                 double shown = watch.Elapsed.TotalMilliseconds;
                 await scan;
                 if (probe)
                 {
+                    if (!window.IsVisible) shell.Show();
                     await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                     await Measurements.RunAsync(shell, host, window, root, shown, watch.Elapsed.TotalMilliseconds,
                         discovery.Elapsed.TotalMilliseconds, args.Contains("--measure"));
@@ -101,7 +105,9 @@ internal static class Program
 internal sealed class Shell(Window window, DesktopHost host)
 {
     private readonly Forms.NotifyIcon tray = new();
-    private Forms.ContextMenuStrip? menu;
+    private BatteryAlert battery = new();
+    private Dashboard? dashboard;
+    private TrayPopup? popup;
     private readonly DispatcherTimer changes = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private RegisteredWaitHandle? activation;
     private readonly int taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
@@ -113,25 +119,20 @@ internal sealed class Shell(Window window, DesktopHost host)
     {
         icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application;
         tray.Icon = icon;
-        // Build the secondary menu on first use, after the main window is responsive.
-        tray.MouseDown += (_, e) =>
+        tray.MouseClick += (_, e) =>
         {
-            if (e.Button != Forms.MouseButtons.Right || menu != null) return;
-            menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("", null, (_, _) => Show());
-            menu.Items.Add("", null, async (_, _) => await host.RefreshAsync());
-            menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("", null, async (_, _) => await ExitAsync());
-            tray.ContextMenuStrip = menu;
-            UpdateTray();
+            if (e.Button == Forms.MouseButtons.Left) Show();
+            else if (e.Button == Forms.MouseButtons.Right && !exiting && dashboard != null)
+                (popup ??= new(dashboard, Show, async () => await ExitAsync())).Open();
         };
-        tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Show(); };
+        tray.BalloonTipClicked += (_, _) => Show();
         host.StatusChanged += UpdateTray;
         UpdateTray();
         tray.Visible = true;
         window.SourceInitialized += (_, _) =>
         {
-            var source = (HwndSource)PresentationSource.FromVisual(window)!;
+            // The window has no visual root yet when Luna starts hidden, so ask for its handle.
+            var source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle)!;
             source.AddHook(Hook);
             Restore(source.Handle);
         };
@@ -181,11 +182,14 @@ internal sealed class Shell(Window window, DesktopHost host)
         if (!state.Stale && state.Confirmed?.BatteryPercent is int percent) label += $" · {percent}%";
         if (label.Length > 120) label = label[..119] + "…";
         if (tray.Text != label) tray.Text = label;
-        if (menu == null) return;
-        menu.Items[0].Text = T("TrayOpen");
-        menu.Items[1].Text = T("Refresh");
-        menu.Items[3].Text = T("TrayExit");
+        if (!host.Settings.LowBattery) battery = new();
+        else if (!host.IsSimulator && state is { Status: Connection.Connected, Stale: false } &&
+            battery.Next(state.Confirmed?.BatteryPercent) != null)
+            tray.ShowBalloonTip(0, "GM01 Pro", string.Format(CultureInfo.CurrentCulture, T("BatteryLow"), state.Confirmed!.BatteryPercent), Forms.ToolTipIcon.None);
+        if (popup is { IsOpen: true }) dashboard!.RefreshTrayPanel();
     }
+
+    public void Attach(Dashboard view) => dashboard = view;
 
     public void Show()
     {
@@ -206,7 +210,7 @@ internal sealed class Shell(Window window, DesktopHost host)
         host.StatusChanged -= UpdateTray;
         tray.Visible = false;
         tray.Dispose();
-        menu?.Dispose();
+        popup?.Close();
         icon?.Dispose();
         await host.StopAsync(normal);
         Application.Current.Shutdown();

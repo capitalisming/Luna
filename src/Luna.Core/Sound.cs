@@ -3,9 +3,16 @@ using System.Collections.Immutable;
 namespace Luna.Core;
 
 public enum Shape { LowShelf = 1, Peak, HighShelf }
-public readonly record struct Filter(Shape Shape, int Hertz, double Quality, double Gain);
+public readonly record struct Filter(Shape Shape, int Hertz, double Quality, double Gain)
+{
+    /// <summary>Whether a headset band can hold these values.</summary>
+    public bool Fits() => Enum.IsDefined(Shape) && Hertz is >= 20 and <= 20000 && Gain is >= -18 and <= 12 &&
+        Quality >= .1 && Quality <= (Shape == Shape.Peak ? 10 : 1);
+}
 public sealed record Curve(ImmutableArray<Filter> Bands, double Preamp)
 {
+    public bool Fits() => Bands is { IsDefault: false, Length: 10 } && Bands.All(b => b.Fits()) && Preamp is >= -96 and <= 0;
+
     // ImmutableArray compares by reference, a second reading of the same curve has to be equal.
     public bool Equals(Curve? other) => other != null && Preamp == other.Preamp && Bands.AsSpan().SequenceEqual(other.Bands.AsSpan());
     public override int GetHashCode()
