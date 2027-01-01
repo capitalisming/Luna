@@ -11,32 +11,38 @@ The hardware identifiers below come from local Windows observations. The product
 in Luna is a model label assigned from that match. Bluetooth, UAC-only paths, other
 revisions and other products have no dedicated implementation.
 
-## GM01 Pro · verified desktop transport and application integration
+## GM01 Pro integration for the application host
 
-The ordinary Windows operator session identified Col03 via the actual 4B/54 input and output arrays. Never select a collection solely by number or usage pair. Other revisions may differ. The dongle replied on 4B, MI_03, 000C/0001, with 64-byte reports. USB revision 0100 and firmware string 1.5.3 are distinct.
+Windows 11 operator evidence, 35D8:0133, MI_03, revision 0100, firmware 1.5.3. The physical unit used Col03 with numbered 4B and 54 reports, both 64 bytes. Match the layout, never a fixed collection number. The initial passive-only matrix further below is historical.
 
-| Function | Evidence on this unit | Implementation and limits |
+| Feature | Physical evidence | Host boundary |
 |---|---|---|
-| Link | 31 returned linked before and after EQ | False prevents further queries. Silence stays unknown. |
-| Battery | 27 returned 90% twice | Six payload bytes, marker 1, percentage 0–100. Charging unknown. |
-| Firmware | 0C returned five ASCII characters, 1.5.3 | Numeric dotted version only. Component ownership unconfirmed. |
-| EQ | 09 echoed indexes 0–9 with 11-byte payloads | Compact parameters. All ten filters type 2, Q 179/256, 0 dB initially. |
-| Preamp | 23 returned 0 dB | Two-byte signed little-endian value in 1/256 dB. Read only. |
-| Dual microphone ENC | 34 returned false | Separate from Windows input mute and headset ANC. No ENC changes. |
-| Gain change | Band 5 accepted −1 dB, then 0 dB | Only verified profile and firmware allowed. No save. |
-| Hardware presets | No verified enumeration | Hub-derived draft describes custom slot 99 and software curves. Do not treat the online catalog as firmware slots. |
-| Nonvolatile storage | No trial | Draft describes separate EQ and offset saves. Both disabled. |
-| Other mic controls, ANC, output gain | No local tests | No hardware commands exposed. Windows levels are independent. |
+| Link and battery | Linked, 90% before and after a physical reconnect | Charging unknown |
+| Firmware | 1.5.3 | Other versions fail closed on edits |
+| Ten-band PEQ | 10/10 changed bands read back exactly and original profile restored | Peak and two shelf types. Positive boosts and the entire parameter space were not tested on hardware |
+| Preamp | 0 to -2 to 0 dB verified | No automatic compensation |
+| Microphone ENC | Off to on to off verified | Independent of Windows mute |
+| LED | On to off to on verified | Separate deliberate action |
+| Voice prompts | Enabled, level 100, voice 0 | Preserve level and voice when toggling |
+| Gain | High | Low is read-only |
+| Headphone noise mode | Repeated timeouts | Unknown, never infer off or expose a write |
+| Presets | Local JSON version 1 round-trip tested offline | No confirmed onboard enumeration. No official catalog, cloud service or persistent save |
 
-The observed frequencies in Hz were 25, 53, 113, 240, 509, 1082, 2299, 4885, 10378 and 20000. Starting at byte zero including the HID ID, compact band responses place the index at 5, unsigned frequency at 8, signed Q at 10, signed gain at 12 and type at 14. Q and gain divide by 256. Preserve exact values through comparison. Rendering 0.70 must not round-trip into a different raw value. Internal DSP sample rate, shelf behavior and fixed-point arithmetic remain unverified.
+### Merge and ownership
 
-### Integration procedure
+Run dotnet build Luna.sln -c Release, dotnet run --project tests/Luna.Tests -c Release and dotnet run --project tests/Luna.HardwareTests -c Release -- --offline. None of these commands sends HID reports.
 
-1. From an integration branch based on main, merge feature/hardware or apply the ordered patch series with git am --3way. Use one route. The series includes stage 1 for a base at 08c0e5d. For a tree already at 548cdea only apply the second commit.
-2. Run dotnet build Luna.sln -c Release, dotnet run --project tests/Luna.Tests -c Release and dotnet run --project tests/Luna.HardwareTests -c Release -- --offline. No live writes are part of this procedure.
-3. Keep the default MoondropBackend constructor for passive inventory. For explicit live mode the application host can pass MoondropBackend.WithReadOnlyTelemetry() to DeviceController. It returns v1 Reading, never a simulated level. On removal, resume or endpoint change invalidate the old snapshot and refresh. Do not poll from rendering.
-4. Use Gm01Telemetry.ReadEqualizerAsync, ReadFirmwareAsync and ReadDualMicEncAsync through an application service. Only one matched receiver is supported. The reader publishes complete snapshots. The host must discard results on session change and close competing control clients.
-5. Gm01Equalizer.Set1082HzGainAsync accepts a fresh DspSnapshot and integer gain of −1 or 0 only. It checks firmware, baseline, current readback and full post-write state. The wrapper was tested on a fake stream using the same verified band encoding. No live host call was made. The host must require a deliberate action, pause playback for tests and never replay on reconnect. Mark stale on errors. Do not expose a general slider, automatic compensation or persistence. The application host owns the host and the interface owns presentation. Neither was changed.
+The application host can opt in via MoondropBackend.WithReadOnlyTelemetry() in DeviceController. Default construction remains passive. Keep v1 SetDemoLevel simulation-only. Present richer operations via an host-managed application service and immutable host snapshots. The interface should receive these through the host without directly referencing this assembly. No host contracts or UI have changed.
+
+### Editor lifecycle
+
+1. Use Gm01Telemetry and Gm01Controls for independent reads. Noise mode is an optional diagnostic only. Never poll a timed-out property. Handle Fault.Timeout separately from a false value.
+2. Capture a fresh Gm01EditSession with CaptureAsync. Stage UI edits against Baseline without device I/O. Keep only one session per open editor. Dispose it on suspend, removal, model change or cancellation. The opaque container check prevents applying to a different receiver. No open handle is kept while editing.
+3. Use Gm01Profiles.Normalize before displaying final values. Export and Import handle a Luna-specific JSON string, independent of storage. The application host owns storage. Preview requires a caller-supplied assumed sample rate and is a mathematical estimate. Do not infer a hardware sample rate from Windows. Parse-only or preview-only modes must not be advertised as writable.
+4. Allow a single explicit operation per capture. ApplyAsync takes a normalized DspSnapshot. SetSwitchAsync takes DualMicEnc or Indicator. SetPromptsEnabledAsync and SetGainAsync require a freshly read expected value. Never apply from a timer, slider movement, startup, import or reconnect. Capture again after every operation.
+5. Show success only on Applied or Unchanged. Restored means the change failed and rollback was verified. Uncertain or an exception after submission requires stale state, no automatic retry and a fresh read before playback. Keep the existing controller timeout for status only. A full update and recovery can take longer.
+
+The ten observed centers are 25, 53, 113, 240, 509, 1082, 2299, 4885, 10378 and 20000 Hz. Starting at byte zero including report ID, compact responses have index at 5, unsigned Hz at 8, signed Q at 10, signed gain at 12 and type at 14. Q and dB use signed little-endian units of 1/256. Preserve 179/256 even if displayed as 0.70. Editor guardrails are 20 to 20000 Hz, Q 0.1 to 10, gain -18 to +12 dB, preamp -96 to 0 dB. Live shelves require Q at most 1. The conservative boost sum must fit the selected attenuation. These are software limits, not verified firmware extremes. The older Set1082HzGainAsync is a narrow compatibility API. Prefer the receiver-bound session.
 
 ### Protocol research
 

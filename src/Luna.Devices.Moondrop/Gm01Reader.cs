@@ -10,7 +10,7 @@ public readonly record struct HardwareBand(int Index, int TypeCode, int Hertz, d
 public sealed record DspSnapshot(ImmutableArray<HardwareBand> Bands, double PreampDb);
 
 // A read request uses the output pipe. No configuration opcode is exposed.
-internal enum QueryKind : byte { Link = 0x31, Battery = 0x27, Band = 9, Preamp = 0x23, Firmware = 12, DualMicEnc = 0x34 }
+internal enum QueryKind : byte { Link = 0x31, Battery = 0x27, Band = 9, Preamp = 0x23, Firmware = 12, DualMicEnc = 0x34, Led = 0x28, Prompt = 0x2B, Gain = 0x26, Noise = 0x25 }
 
 internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Action<string>? trace)
 {
@@ -37,7 +37,10 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
         if (data.Length != 64 || data[0] != 0x4B || data[1] != 0x80 || data[2] != (byte)kind ||
             !(kind switch
             {
-                QueryKind.Link or QueryKind.DualMicEnc => data[3] == 1 && data[4] <= 1,
+                QueryKind.Gain => data[3] == 1 && data[4] <= 2,
+                QueryKind.Noise => data[3] == 1 && data[4] <= 5,
+                QueryKind.Prompt => data[3] == 3 && data[4] <= 1 && data[5] <= 100,
+                QueryKind.Link or QueryKind.Led or QueryKind.DualMicEnc => data[3] == 1 && data[4] <= 1,
                 QueryKind.Battery => data[3] == 6 && data[8] == 1 && data[9] <= 100,
                 QueryKind.Band => data[3] == 11 && data[4] == 0 && data[5] == index && index is >= 0 and <= 9,
                 QueryKind.Preamp => data[3] == 2,
@@ -121,6 +124,14 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
         return version;
     }
 
+    internal async Task<byte[]> ControlAsync(QueryKind kind)
+    {
+        if (kind is not (QueryKind.DualMicEnc or QueryKind.Led or QueryKind.Noise or QueryKind.Prompt or QueryKind.Gain))
+            throw new DeviceException(Fault.Invalid);
+        await RequireLinkAsync().ConfigureAwait(false);
+        return await ReadAsync(kind).ConfigureAwait(false);
+    }
+
     internal async Task<bool> EncAsync()
     {
         await RequireLinkAsync().ConfigureAwait(false);
@@ -130,7 +141,10 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
     internal static Task<T> RunAsync<T>(Func<Gm01Reader, Task<T>> operation, CancellationToken token,
         Action<string>? trace = null) => WithTransportAsync((s, ct) => operation(new(s, ct, trace)), token, trace);
 
-    internal static async Task<T> WithTransportAsync<T>(Func<Stream, CancellationToken, Task<T>> operation, CancellationToken token,
+    internal static Task<T> WithTransportAsync<T>(Func<Stream, CancellationToken, Task<T>> operation, CancellationToken token,
+        Action<string>? trace = null) => WithReceiverAsync((s, _, ct) => operation(s, ct), token, trace);
+
+    internal static async Task<T> WithReceiverAsync<T>(Func<Stream, Guid, CancellationToken, Task<T>> operation, CancellationToken token,
         Action<string>? trace = null)
     {
         if (!OperatingSystem.IsWindows()) throw new DeviceException(Fault.Unsupported);
@@ -158,7 +172,7 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
                     trace?.Invoke($"Flush Win32={code}");
                     throw new DeviceException(Fault.Read);
                 }
-                var result = await operation(io, ct).ConfigureAwait(false);
+                var result = await operation(io, selected.Container, ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
                 return result;
             }

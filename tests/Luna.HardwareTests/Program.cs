@@ -2,6 +2,17 @@ using System.Diagnostics;
 using Luna.Core;
 using Luna.Devices.Moondrop;
 
+if (args is ["--output-trial"] && OperatingSystem.IsWindows()) return await OutputTrial.RunAsync();
+if (args is ["--profile-trial"] && OperatingSystem.IsWindows()) return await ProfileTrial.RunAsync();
+if (args is ["--profile-tests"]) { await ConfigurationChecks.RunAsync(); return 0; }
+
+if (args is ["--controls"] && OperatingSystem.IsWindows())
+{
+    try { return await ControlReport.RunAsync(); }
+    catch (DeviceException e) { Console.WriteLine($"Stopped: {e.Fault}"); return 1; }
+    catch (OperationCanceledException) { Console.WriteLine("Timed out"); return 1; }
+}
+
 if (args is ["--reconnect"] && OperatingSystem.IsWindows()) return await ReconnectCheck.RunAsync();
 
 if (args is ["--status"] && OperatingSystem.IsWindows())
@@ -54,7 +65,7 @@ if (args is ["--offline"] or ["--battery-once"])
 {
     ProtocolChecks.Run();
 
-    if (args[0] == "--offline") { await ReadChecks.RunAsync(); await BandTrial.TestAsync(); AudioChecks.Run(); return 0; }
+    if (args[0] == "--offline") { await ConfigurationChecks.RunAsync(); await ReadChecks.RunAsync(); await BandTrial.TestAsync(); AudioChecks.Run(); return 0; }
     if (!OperatingSystem.IsWindows()) return 77;
     try
     {

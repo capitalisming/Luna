@@ -31,8 +31,23 @@ internal static class ProtocolChecks
         for (int n = 0; n < 64; n++) Reject(() => Gm01Reader.Check(sample[..n], QueryKind.Battery));
         Reject(() => Gm01Reader.Check(new byte[65], QueryKind.Battery));
         Reject(() => Gm01Reader.Request((QueryKind)0x17));
-        Reject(() => Gm01Reader.Request(QueryKind.Band,10));
-        Reject(() => Gm01Reader.Request(QueryKind.Band,-1));
+        Reject(() => Gm01Reader.Request(QueryKind.Band, 10));
+        Reject(() => Gm01Reader.Request(QueryKind.Band, -1));
+        foreach (var (kind, max) in new[] { (QueryKind.Noise, 5), (QueryKind.Gain, 2), (QueryKind.Led, 1), (QueryKind.DualMicEnc, 1), (QueryKind.Prompt, 1) })
+        {
+            var frame = Gm01Reader.Request(kind);
+            frame[3] = (byte)(kind == QueryKind.Prompt ? 3 : 1);
+            frame[4] = (byte)max;
+            Gm01Reader.Check(frame, kind);
+            frame[4]++;
+            Reject(() => Gm01Reader.Check(frame, kind));
+            frame[4] = 0;
+            frame[3] = 0;
+            Reject(() => Gm01Reader.Check(frame, kind));
+        }
+        var prompt = Gm01Reader.Request(QueryKind.Prompt);
+        prompt[3] = 3; prompt[5] = 101;
+        Reject(() => Gm01Reader.Check(prompt, QueryKind.Prompt));
         Console.WriteLine("Protocol checks passed.");
     }
 

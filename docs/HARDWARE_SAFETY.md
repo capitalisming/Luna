@@ -89,6 +89,12 @@ The operator ran --reconnect on the reference GM01 Pro. Before removal the contr
 
 This read-only check used an explicit refresh in the test harness. The wait is not a measurement of recovery latency. Automatic UI recovery, repeated cycles and persistence of a modified EQ remain unverified.
 
+### Extended operator cycle, firmware 1.5.3
+
+Only after the operator approved the test and confirmed CHECK, the profile trial used the original flat ten-band EQ, Q 179/256 and zero preamp as a precondition. All bands were cut by 0.5 or 1 dB, with low and high shelves at the edges. The sixth center was changed from 1082 Hz to 1100 Hz with Q 0.75. Preamp was lowered to -2 dB first. All ten parameter sets and preamp matched the temporary target. Reverse-order rollback restored the baseline. ENC and LED each changed and were independently restored. A final independent read confirmed flat EQ. The operator ran the cycle once. Do not repeat it under the earlier consent.
+
+Only an explicit operator window permits live tests. --controls is read-only and may time out on Noise. --profile-tests is offline. --profile-trial and --output-trial are interactive diagnostics requiring separate approval, stopped playback and calls, simulator or closed UI, closed Hub and a stable USB connection. Remove headphones for output tests. No persistence commands. Never include live tests in automation. On any unconfirmed rollback, stop and check manually. Do not reconnect and replay automatically.
+
 ### Verification and limitations
 
 Offline tests exercise malformed headers, ID, lengths, invalid percentages, index mismatch, link loss, cancellation, quantization, unchanged and stale profiles, wrong firmware, a failed verification followed by rollback and readback after explicit changes. Neither simulated tests nor a successful build establish physical compatibility. No overnight test, multiple-dongle test, sleep/resume, acoustic measurement, disabled-link control or flash endurance test was conducted.
