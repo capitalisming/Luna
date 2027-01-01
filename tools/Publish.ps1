@@ -7,7 +7,11 @@ try {
     if (git status --porcelain) { throw 'Commit or remove local changes before packaging.' }
     $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
     $zip = Join-Path $PWD "artifacts/Luna-$version-win-x64.zip"
-    if (Test-Path $zip) { throw 'Move the previous archive before packaging again.' }
+    $setup = Join-Path $PWD 'artifacts/LunaSetup.exe'
+    if ((Test-Path $zip) -or (Test-Path $setup)) { throw 'Move the previous archive and installer before packaging again.' }
+    $inno = "$env:LOCALAPPDATA\Programs\Inno Setup 6", "${env:ProgramFiles(x86)}\Inno Setup 6" |
+        ForEach-Object { Join-Path $_ 'ISCC.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (!$inno) { throw 'Install Inno Setup 6.7.3 or later, see docs/PACKAGING.md.' }
     # One top folder, so that extracting into Downloads does not mix Luna with other files.
     $root = Join-Path $PWD "artifacts/portable-$([Guid]::NewGuid().ToString('N'))"
     $dest = Join-Path $root 'Luna'
@@ -49,8 +53,13 @@ try {
         }
     }
     finally { $archive.Dispose() }
-    $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    [IO.File]::WriteAllText("$zip.sha256", "$hash  $(Split-Path $zip -Leaf)`n")
-    Write-Output "$hash  $zip"
+    # The installer holds the same folder as the archive.
+    & $inno /Qp "/DVersion=$version" "/DSource=$dest" "/O$(Split-Path $setup)" installer/Luna.iss
+    if ($LASTEXITCODE -ne 0) { throw 'installer failed' }
+    foreach ($file in $setup, $zip) {
+        $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        [IO.File]::WriteAllText("$file.sha256", "$hash  $(Split-Path $file -Leaf)`n")
+        Write-Output "$hash  $file"
+    }
 }
 finally { Pop-Location }

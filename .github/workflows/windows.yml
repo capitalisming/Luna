@@ -5,7 +5,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -18,5 +18,15 @@ jobs:
       - run: dotnet run --project tests/Luna.Tests -c Release --no-build -- --desktop-boundary src/Luna.App/bin/Release/net11.0-windows/Luna.dll
       - run: dotnet run --project tests/Luna.HardwareTests -c Release --no-build -- --offline
       - run: dotnet run --project tests/Luna.UITests -c Release --no-build
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $file = "$env:RUNNER_TEMP/innosetup.exe"
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe -OutFile $file
+          if ((Get-FileHash $file).Hash -ne '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732') { throw 'unexpected installer' }
+          $setup = Start-Process $file '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER' -Wait -PassThru
+          if ($setup.ExitCode) { throw "Inno Setup: $($setup.ExitCode)" }
       - run: ./tools/Publish.ps1
         shell: pwsh
+      - run: ./tools/Test-Setup.ps1
+        shell: powershell
