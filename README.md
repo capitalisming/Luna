@@ -93,3 +93,5 @@ dotnet run --project src/Luna.App -c Release -- --simulator
 
 The simulator needs no headset. More in [building](docs/BUILDING.md), [architecture](docs/ARCHITECTURE.md)
 and [contributing](CONTRIBUTING.md). Found a bug or have another device? [Open an issue](https://github.com/capitalisming/Luna/issues/new/choose).
+
+Third-party components of the package are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
