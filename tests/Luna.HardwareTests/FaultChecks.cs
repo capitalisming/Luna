@@ -191,6 +191,19 @@ internal static class FaultChecks
     private static readonly ConcurrentBag<(string Rule, string Case)> Violations = [];
     private static int cases;
 
+    // The deadlines in src are real time. With all cases started at once, few processors leave a case
+    // waiting past them, which looks like a fault nobody injected. So only this many run at a time.
+    private static readonly SemaphoreSlim Slots = new(Environment.ProcessorCount * PerProcessor);
+    private const int PerProcessor = 96; // A case mostly sleeps between frames.
+
+    // Taken before a case creates its session and with it any timer.
+    private static async Task BoundedAsync(Func<Task> body)
+    {
+        await Slots.WaitAsync();
+        try { await body(); }
+        finally { Slots.Release(); }
+    }
+
     private static double Peak(DspSnapshot state) => Peaks.GetOrAdd(string.Join(';', state.Bands) + state.PreampDb,
         _ => PeakOracle.Peak(new Curve(
             [.. state.Bands.Select(b => new Filter((Shape)b.TypeCode, b.Hertz, b.Q, b.GainDb))], state.PreampDb)));
@@ -234,6 +247,13 @@ internal static class FaultChecks
 
     private static async Task<List<string>> TraceAsync(Plan plan, params Glitch[] glitches)
     {
+        List<string> trace = [];
+        await BoundedAsync(async () => trace = await UnboundedTraceAsync(plan, glitches));
+        return trace;
+    }
+
+    private static async Task<List<string>> UnboundedTraceAsync(Plan plan, Glitch[] glitches)
+    {
         var (headset, session, sound) = await OpenAsync(plan);
         headset.Arm(glitches);
         try { await session.SubmitAsync(plan.Change(sound), headset.Cancel.Token); }
@@ -254,7 +274,10 @@ internal static class FaultChecks
         ? [new(Kind.Denied, at), new(Kind.Denied, at, true), new(Kind.DeniedForever, at), new(Kind.DeniedForever, at, true)]
         : [new(Kind.Denied, at), new(Kind.DeniedForever, at)];
 
-    private static async Task CaseAsync(Plan plan, List<string> trace, bool hang, params Glitch[] glitches)
+    private static Task CaseAsync(Plan plan, List<string> trace, bool hang, params Glitch[] glitches) =>
+        BoundedAsync(() => RunCaseAsync(plan, trace, hang, glitches));
+
+    private static async Task RunCaseAsync(Plan plan, List<string> trace, bool hang, Glitch[] glitches)
     {
         Interlocked.Increment(ref cases);
         var (headset, session, sound) = await OpenAsync(plan);
@@ -348,7 +371,10 @@ internal static class FaultChecks
     }
 
     // DeviceController over LiveSession: after a permanent failure nothing stale stays and nothing is replayed.
-    private static async Task ControllerAsync(Plan plan, List<string> trace, Glitch glitch)
+    private static Task ControllerAsync(Plan plan, List<string> trace, Glitch glitch) =>
+        BoundedAsync(() => RunControllerAsync(plan, trace, glitch));
+
+    private static async Task RunControllerAsync(Plan plan, List<string> trace, Glitch glitch)
     {
         Interlocked.Increment(ref cases);
         var headset = new Headset();
