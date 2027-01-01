@@ -9,10 +9,7 @@
 
 A native companion for MOONDROP GM01 Pro.
 
-<a href="https://github.com/capitalisming/Luna/releases/latest/download/LunaSetup.exe"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/download-dark.png">
-  <img src="docs/images/download-light.png" width="300" alt="Download for Windows">
-</picture></a>
+[<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/download-dark.png"><img src="docs/images/download-light.png" width="300" alt="Download for Windows"></picture>](https://github.com/capitalisming/Luna/releases/latest/download/LunaSetup.exe)
 
 Free · Windows 11 · no administrator rights
 
@@ -52,7 +49,7 @@ Light and dark. English, Russian and Chinese.
 
 ## Will it work with my headset?
 
-| Headset | |
+| Headset | Works? |
 | --- | --- |
 | **GM01 Pro with the USB receiver**, firmware 1.5.3 | Yes, everything works |
 | GM01 Pro with the USB receiver, other firmware | Shows the settings, does not change them |

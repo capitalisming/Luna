@@ -74,8 +74,8 @@ en.CloseLunaHelp=Setup will close it and continue. Your settings stay.
 en.Restart=Restart Windows first
 en.RestartHelp=An earlier installation has to finish. Restart the PC and open this file again.
 en.Continue=Continue
-en.OtherCopy=Another copy of Luna is running from a different folder.%n%nRight-click its icon near the clock, choose Exit, then press Retry.
-en.StillOpen=Luna is open.%n%nRight-click its icon near the clock, choose Exit, then press Retry.
+en.OtherCopy=Another copy of Luna is running from a different folder.%n%nRight-click its icon near the clock, choose Exit, then press Try again.
+en.StillOpen=Luna is open.%n%nRight-click its icon near the clock, choose Exit, then press Try again.
 ru.Install=Установить
 ru.InstallLuna=Установить Luna
 ru.Update=Обновить
@@ -92,8 +92,8 @@ ru.CloseLunaHelp=Установщик закроет её и продолжит.
 ru.Restart=Сначала перезагрузите Windows
 ru.RestartHelp=Прошлая установка ещё не закончена. Перезагрузите компьютер и снова откройте этот файл.
 ru.Continue=Продолжить
-ru.OtherCopy=Запущена другая копия Luna, из другой папки.%n%nНажмите правой кнопкой на её значок у часов, выберите «Выход», затем нажмите «Повтор».
-ru.StillOpen=Luna сейчас открыта.%n%nНажмите правой кнопкой на её значок у часов, выберите «Выход», затем нажмите «Повтор».
+ru.OtherCopy=Запущена другая копия Luna, из другой папки.%n%nНажмите правой кнопкой на её значок у часов, выберите «Выход», затем нажмите «Попробовать снова».
+ru.StillOpen=Luna сейчас открыта.%n%nНажмите правой кнопкой на её значок у часов, выберите «Выход», затем нажмите «Попробовать снова».
 zh.Install=安装
 zh.InstallLuna=安装 Luna
 zh.Update=更新
@@ -147,7 +147,7 @@ var
   Shortcut: TNewCheckBox;
   Action, Leave: TBitmapButton;
   Track, Bar: TPanel;
-  Updating, Contrast: Boolean;
+  Updating, Placed, Contrast: Boolean;
 
 function GetDpiForSystem: Cardinal;
   external 'GetDpiForSystem@user32.dll stdcall';
@@ -283,7 +283,8 @@ begin
   Shortcut.Font.Name := Face('Segoe UI');
   Shortcut.Font.Height := -Px(13);
   Shortcut.SetBounds(Px(Left0 + 2), Px(204), Px(300), Px(24));
-  Shortcut.Checked := WizardIsTaskSelected('desktopicon');
+  Placed := Updating and FileExists(ExpandConstant('{userdesktop}\Luna.lnk'));
+  Shortcut.Checked := Placed or WizardIsTaskSelected('desktopicon');
 
   Action := MakeButton(246, 44);
   Leave := MakeButton(298, 32);
@@ -322,7 +323,8 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  Shortcut.Visible := CurPageID = wpReady;
+  // An update keeps the shortcut that is already there.
+  Shortcut.Visible := (CurPageID = wpReady) and not Placed;
   Track.Visible := CurPageID = wpInstalling;
   Action.Visible := CurPageID <> wpInstalling;
   Leave.Visible := CurPageID = wpFinished;

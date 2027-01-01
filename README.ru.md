@@ -9,10 +9,7 @@
 
 Программа для MOONDROP GM01 Pro на рабочем столе Windows.
 
-<a href="https://github.com/capitalisming/Luna/releases/latest/download/LunaSetup.exe"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/download-ru-dark.png">
-  <img src="docs/images/download-ru-light.png" width="300" alt="Скачать для Windows">
-</picture></a>
+[<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/download-ru-dark.png"><img src="docs/images/download-ru-light.png" width="300" alt="Скачать для Windows"></picture>](https://github.com/capitalisming/Luna/releases/latest/download/LunaSetup.exe)
 
 Бесплатно · Windows 11 · без прав администратора
 
@@ -21,8 +18,8 @@
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.webp">
-  <img src="docs/images/window-light.webp" width="100%" alt="Окно Luna поверх пейзажа тушью, который мягко просвечивает: эквалайзер, подключение и заряд">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-ru-dark.webp">
+  <img src="docs/images/window-ru-light.webp" width="100%" alt="Окно Luna поверх пейзажа тушью, который мягко просвечивает: эквалайзер, подключение и заряд">
 </picture>
 
 </div>
@@ -34,8 +31,8 @@ Luna записывает эквалайзер в сами наушники. К�
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/equalizer-dark.webp">
-  <img src="docs/images/equalizer-light.webp" width="100%" alt="Кривая меняется вслед за пресетами">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/equalizer-ru-dark.webp">
+  <img src="docs/images/equalizer-ru-light.webp" width="100%" alt="Кривая меняется вслед за пресетами">
 </picture>
 
 </div>
@@ -51,7 +48,7 @@ Luna записывает эквалайзер в сами наушники. К�
 
 ## Подойдёт ли к моим наушникам?
 
-| Наушники | |
+| Наушники | Работает? |
 | --- | --- |
 | **GM01 Pro с донглом (USB-приёмником)**, прошивка 1.5.3 | Да, работает всё |
 | GM01 Pro с донглом, другая прошивка | Показывает настройки, но не меняет их |
