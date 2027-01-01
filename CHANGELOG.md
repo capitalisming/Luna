@@ -3,6 +3,7 @@
 ## 0.3.0 (unreleased)
 
 ### Added
+- LunaSetup.exe: installs for the current user, updates over an older version, keeps settings and can be removed in Windows Settings.
 - Your own EQ profiles: save, rename, delete and apply them in the window and in the tray.
 - Equalizer APO files: open and save preamp, peak and shelf filters. Lines that do not fit are listed.
 - A tray panel with the battery, presets and profiles.

@@ -35,7 +35,8 @@ Do not copy code from these projects without checking its license first. The fil
 | 月音 mark, `Brand.xaml` | Concept made with image generation at the owner's request. The owner chose it from several. The selected design was converted to vector paths. The look of MOONDROP's official logo was an inspiration. The crescent arc closely resembles the one in that logo. The owner reviewed this on 2026-12-31 and kept the mark. No font was chosen by hand, and none of 29 font files compared matched |
 | `MoonSound.ico`, `TrayDark.ico`, `TrayLight.ico` | Rendered from `Brand.xaml` by `tests/Luna.UITests/BrandAssets.cs` |
 | `Luna.ico` | The 0.1.0 icon. Drawn from circles and a star by a script created for Luna on 2026-12-31. The build no longer uses it |
-| `docs/images` | Rendered from Luna itself with simulated data |
+| Ink landscapes in `docs/images/banner-*`, `docs/images/window-*` and `installer/art` | Cut from a concept picture that the owner made with an AI image generator and supplied on 2027-01-01. The lettering, mark and curve were redrawn. The curve is the computed response of the Music preset |
+| Luna in `docs/images/window-*` and `docs/images/equalizer-*` | Photographs of the real window on Windows 11 with simulated headset data |
 | Interface design | Concept made with image generation for Luna under the owner's direction. Third-party reference pictures are not in the repository |
 
 `Headset.xaml`, a drawing of the headphones from 0.1.0, was removed. Its source could not be

@@ -1,5 +1,5 @@
 ﻿; LunaSetup.exe: one window, no administrator rights, no downloads. Built by tools/Publish.ps1.
-; Needs Version (x.y.z) and Source (the published folder). Preview builds the window only and installs nothing.
+; Needs Version (x.y.z) and Source (the published folder). Preview builds the window only and installs nothing, Dpi draws it at another scale.
 #ifndef Version
   #error Pass /DVersion=x.y.z
 #endif
@@ -149,7 +149,11 @@ function GetDpiForSystem: Cardinal;
 // ScaleX and ScaleY follow the font and differ from each other, which would distort the picture.
 function Px(Value: Integer): Integer;
 begin
+#ifdef Dpi
+  Result := (Value * {#Dpi} + 48) / 96;
+#else
   Result := (Value * Integer(GetDpiForSystem) + 48) / 96;
+#endif
 end;
 
 function CopyIsRunning(const Exe: String): Boolean;
@@ -175,11 +179,11 @@ begin
   Result.WordWrap := True;
   Result.ShowAccelChar := False;
   Result.Font.Name := Font;
-  Result.Font.Size := Size;
+  Result.Font.Height := -Px(Size);
   Result.Font.Color := Color;
   // Keeps the colour of the text. The rest of the style makes the label transparent.
   Result.StyleElements := [seClient, seBorder];
-  Result.SetBounds(Px(Left0), Px(Y), Px(360), Px(Size * 2 + 2));
+  Result.SetBounds(Px(Left0), Px(Y), Px(360), Px(Size * 3 / 2));
 end;
 
 function Face(const Latin: String): String;
@@ -204,7 +208,7 @@ begin
   try
     Image.LoadFromFile(ExpandConstant('{tmp}\') + Name);
     Image.Canvas.Font.Name := Face('Segoe UI');
-    Image.Canvas.Font.Size := 12;
+    Image.Canvas.Font.Height := -Px(16);
     Image.Canvas.Font.Color := clWhite;
     Image.Canvas.Brush.Style := bsClear;
     Image.Canvas.TextOut((Image.Width - Image.Canvas.TextWidth(Caption)) / 2,
@@ -247,14 +251,14 @@ begin
   WizardForm.CancelButton.Left := -Px(2000);
   WizardForm.BeveledLabel.Left := -Px(2000);
 
-  Title := Text(Face('Segoe UI Light'), 21, 120, Ink);
-  Note := Text(Face('Segoe UI'), 10, 164, Muted);
+  Title := Text(Face('Segoe UI Light'), 28, 120, Ink);
+  Note := Text(Face('Segoe UI'), 13, 164, Muted);
 
   Shortcut := TNewCheckBox.Create(WizardForm);
   Shortcut.Parent := WizardForm;
-  Shortcut.Caption := CustomMessage('Shortcut');
+  Shortcut.Caption := ' ' + CustomMessage('Shortcut');
   Shortcut.Font.Name := Face('Segoe UI');
-  Shortcut.Font.Size := 10;
+  Shortcut.Font.Height := -Px(13);
   Shortcut.SetBounds(Px(Left0 + 2), Px(204), Px(300), Px(24));
   Shortcut.Checked := WizardIsTaskSelected('desktopicon');
 
@@ -265,7 +269,7 @@ begin
   Action.Cursor := crHand;
   Action.OnClick := @ActionClick;
 
-  CloseLink := Text(Face('Segoe UI'), 10, 306, Muted);
+  CloseLink := Text(Face('Segoe UI'), 13, 306, Muted);
   CloseLink.Caption := CustomMessage('Close');
   CloseLink.Cursor := crHand;
   CloseLink.OnClick := @CloseClick;

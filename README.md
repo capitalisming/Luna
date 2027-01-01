@@ -1,88 +1,135 @@
 <div align="center">
 
-# Luna 月音
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.webp">
+  <img src="docs/images/banner-light.webp" width="100%" alt="Luna 月音 for MOONDROP GM01 Pro: a pine branch over misty mountains, painted in ink">
+</picture>
 
-**The MOONDROP GM01 Pro, at home on your desktop.**
+# Your sound. Your way.
 
-A native Windows app for the headset's own equalizer, microphone and battery.
-No browser tab, no account, no internet connection.
+A native companion for MOONDROP GM01 Pro.
 
-[Install](#install) · [What it does](#what-it-does) · [Supported devices](#supported-devices) · [How it stays safe](#how-it-stays-safe) · [Русский](README.ru.md)
+<a href="https://github.com/capitalisming/Luna/releases/latest/download/LunaSetup.exe"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/download-dark.png">
+  <img src="docs/images/download-light.png" width="300" alt="Download for Windows">
+</picture></a>
 
-<img src="docs/images/hero.png" width="840" alt="Luna in the dark and light theme: a ten-band equalizer curve for the GM01 Pro, connection and battery">
+Free · Windows 11 · no administrator rights
+
+[Русский](README.ru.md)
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.webp">
+  <img src="docs/images/window-light.webp" width="100%" alt="The Luna window over an ink landscape that shows through softly: ten-band equalizer, connection and battery">
+</picture>
 
 </div>
 
-Luna writes the equalizer into the headset itself. The sound stays the same in every game and app,
-and nothing has to run in the background to process audio.
+## Hear the difference, keep it everywhere
 
-> Luna is an independent project. It is not affiliated with or endorsed by MOONDROP.
+Luna writes the equalizer into the headset itself. Every game and every app sounds the way you chose,
+even after you close Luna.
 
-## What it does
+<div align="center">
 
-<img src="docs/images/presets.gif" width="700" alt="The curve moves as presets change from Music to Games, Movies, Voice and No EQ">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/equalizer-dark.webp">
+  <img src="docs/images/equalizer-light.webp" width="100%" alt="The curve moves from Music to Games, Movies, Voice and No EQ">
+</picture>
 
-- **Shape the sound by hand.** Ten bands with peak and shelf filters. Drag a point, scroll for its width, or type a value. Undo is always there.
-- **Switch in one click.** Presets for music, games, movies and voice, plus your own profiles, from the window or the tray.
-- **Bring your curves.** Open and save [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) files. Luna lists every line that does not fit the headset.
-- **No clipping.** The preamp follows the curve, and Luna refuses a curve that would exceed full scale.
-- **See the battery.** In the window, in the tray, and a notice at 20 and 10 %.
-- **Set the microphone and the headset.** Noise reduction (ENC), voice prompts, indicator light and output gain.
+</div>
 
-<img src="docs/images/profiles.png" width="840" alt="Saved profiles in the window and in the tray panel">
+- **Presets.** Music, games, movies and voice, one click away in the window and next to the clock.
+- **Your own curve.** Ten bands. Drag a point, scroll for its width or type a value. Save it as a profile.
+- **No distortion.** The level follows the curve, so a boost never clips.
+- **Battery.** Always in view, with a notice at 20 and 10 %.
+- **Microphone and headset.** Noise reduction, voice prompts, indicator light and output gain.
+- **Quiet by nature.** No account, no browser, no internet connection.
 
-Light and dark themes. English, Russian and Simplified Chinese.
+Light and dark. English, Russian and Chinese.
 
-## Supported devices
+## Will it work with my headset?
 
-| Device | Firmware | Status |
-| --- | --- | --- |
-| GM01 Pro, 2.4 GHz receiver | 1.5.3 | Full control. Tried on one headset |
-| GM01 Pro, 2.4 GHz receiver | other versions | View only, until someone verifies them |
-| GM01 Pro, USB cable | any | Not controllable. Luna tells you to switch to the receiver |
-| GM01 Pro, Bluetooth | any | Not supported, not tried |
-| Other MOONDROP devices | | Not supported. [Tell us about yours](CONTRIBUTING.md) |
+| Headset | |
+| --- | --- |
+| **GM01 Pro with the USB receiver**, firmware 1.5.3 | Yes, everything works |
+| GM01 Pro with the USB receiver, other firmware | Shows the settings, does not change them |
+| GM01 Pro over USB cable or Bluetooth | No, plug in the receiver |
+| Other MOONDROP headphones | Not yet. [Tell us about yours](CONTRIBUTING.md) |
 
-You need Windows 11 x64. The see-through window needs version 22H2 or later.
+So far Luna has been tried on one headset.
 
 ## Install
 
-1. Download `Luna-0.3.0-win-x64.zip` from [Releases](https://github.com/capitalisming/Luna/releases) and extract the whole folder.
-2. Plug in the receiver, turn on the headset and close other headset software.
-3. Run `Luna.exe`.
+1. [Download LunaSetup.exe](https://github.com/capitalisming/Luna/releases/latest/download/LunaSetup.exe) and open it.
+2. Press **Install**.
+3. Plug in the receiver and turn on the headset.
 
-It needs neither .NET nor administrator rights. The app is not signed, so SmartScreen may warn on the first
-start. Compare the archive with the published SHA-256 before you allow it:
+Windows may say that it protected your PC, because Luna has no paid signature yet. If you downloaded it from this
+page, choose **More info**, then **Run anyway**.
+
+Update by running a newer LunaSetup.exe, your profiles stay. Remove Luna in Windows Settings under Apps.
+
+> Luna is an independent project. It is not affiliated with or endorsed by MOONDROP.
+
+---
+
+<details>
+<summary><b>Portable version and checksums</b></summary>
+
+<br>
+
+[Releases](https://github.com/capitalisming/Luna/releases) also have `Luna-0.3.0-win-x64.zip`, which needs no installation. Extract the whole folder and run
+`Luna.exe`. To remove it, turn off "Start with Windows", exit Luna from the tray and delete the folder.
+
+Each file has a published SHA-256 next to it. Compare it with yours:
 
 ```powershell
-Get-FileHash .\Luna-0.3.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\LunaSetup.exe -Algorithm SHA256
 ```
 
-To uninstall, turn off "Start with Windows", exit Luna from the tray and delete the folder. Settings are in
-`%LOCALAPPDATA%\Luna`.
+Both versions keep settings and profiles in `%LOCALAPPDATA%\Luna`. Removing Luna leaves them there, delete that folder
+to forget everything. .NET is included, so nothing else is downloaded.
 
-## How it stays safe
+</details>
 
-Luna talks to real hardware, so it is careful by design:
+<details>
+<summary><b>How Luna protects the headset</b></summary>
+
+<br>
 
 - It changes something only after you click, and only on firmware it was tried on.
 - It reads every change back. If the result differs, it restores the previous values.
 - It notices when another program changed the equalizer and asks before replacing that.
 - It never updates firmware, resets the headset or changes the Windows volume.
-- It makes no network connections. Logs stay on your PC and contain no serial numbers.
+- Logs stay on your PC and contain no serial numbers.
 
 2805 simulated failures, from lost frames to a receiver pulled in the middle of a write, run on every push.
 What was and was not tried on a real headset is listed in [hardware safety](docs/HARDWARE_SAFETY.md).
 
-## Known limits
+</details>
+
+<details>
+<summary><b>Known limits</b></summary>
+
+<br>
 
 - One headset and one firmware version have been tried so far.
 - Presets are starting points, not measurements. [Provenance](docs/PROVENANCE.md) explains each one.
 - Firmware updates, prompt volume and low output gain still need [MOONDROP Hub](docs/HUB_COMPARISON.md).
+- [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) files open and save. Luna lists every line that does not fit the headset.
+- The see-through window needs Windows 11 22H2 or later, x64.
 - Use one Windows user session at a time.
 - A native speaker has not reviewed the Chinese texts yet.
 
-## Build it yourself
+</details>
+
+<details>
+<summary><b>Build from source</b></summary>
+
+<br>
 
 With the .NET SDK version from [global.json](global.json):
 
@@ -91,9 +138,28 @@ dotnet build Luna.sln -c Release
 dotnet run --project src/Luna.App -c Release -- --simulator
 ```
 
-The simulator needs no headset. More in [building](docs/BUILDING.md), [architecture](docs/ARCHITECTURE.md)
-and [contributing](CONTRIBUTING.md). Found a bug or have another device? [Open an issue](https://github.com/capitalisming/Luna/issues/new/choose).
+The simulator needs no headset. More in [building](docs/BUILDING.md), [packaging](docs/PACKAGING.md),
+[architecture](docs/ARCHITECTURE.md) and [contributing](CONTRIBUTING.md).
 
-## License
+</details>
+
+<details>
+<summary><b>License and origin</b></summary>
+
+<br>
 
 [MIT](LICENSE). The package also contains Microsoft files under other terms, see [third-party notices](THIRD-PARTY-NOTICES.md).
+</details>
+
+<div align="center">
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/mark-dark.png">
+  <img src="docs/images/mark-light.png" width="120" alt="月音">
+</picture>
+
+Something wrong? [Tell us](https://github.com/capitalisming/Luna/issues/new/choose)
+
+</div>

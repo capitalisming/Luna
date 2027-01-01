@@ -41,7 +41,7 @@ try {
     $site = 'https://github.com/capitalisming/Luna'
     foreach ($doc in 'LICENSE', 'README.md', 'README.ru.md', 'CHANGELOG.md', 'THIRD-PARTY-NOTICES.md') {
         $text = [IO.File]::ReadAllText("$PWD/$doc")
-        $text = $text -replace '\]\((?!https?:|#|LICENSE|licenses/)', "]($site/blob/v$version/" -replace 'src="(?!https?:)', "src=`"$site/raw/v$version/"
+        $text = $text -replace '\]\((?!https?:|#|LICENSE|licenses/)', "]($site/blob/v$version/" -replace '(src|srcset)="(?!https?:)', "`$1=`"$site/raw/v$version/"
         [IO.File]::WriteAllText("$dest/$doc", $text)
     }
     # CreateFromDirectory writes backslashes into the archive on Windows PowerShell 5.1.
