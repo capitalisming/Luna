@@ -167,6 +167,7 @@ public partial class BandEditor : UserControl
 
     private void Restore(Snapshot value)
     {
+        Plot.Replace();
         Plot.Preamp = value.Preamp;
         auto = value.Auto;
         Plot.Points = value.Markers;

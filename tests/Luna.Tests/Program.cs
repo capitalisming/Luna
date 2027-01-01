@@ -229,6 +229,7 @@ await DamagedSettingsChecks.RunAsync(Check);
 await CurveControllerChecks.RunAsync(Check);
 await CurveStoreChecks.RunAsync(Check);
 await EqualizerApoChecks.RunAsync(Check);
+await TransparencyStoreChecks.RunAsync(Check);
 Check(Cases.Failed.Count == 0, $"{Cases.Failed.Count} checks failed, first: {Cases.Failed.FirstOrDefault()}");
 Console.WriteLine($"All {passed} checks passed.");
 

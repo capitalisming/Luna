@@ -145,11 +145,14 @@ internal sealed class TestHost : IDashboardHost
         return RefreshAsync();
     }
 
+    // Set to keep a write of the settings running.
+    public Task? Saving { get; set; }
     public Task ConfigureAsync(Preferences settings)
     {
         Configurations++;
         Settings = settings;
-        return RefreshAsync();
+        RefreshAsync();
+        return Saving ?? Task.CompletedTask;
     }
 
     public Task DeleteProfileAsync(Guid id) => throw new NotSupportedException();
@@ -366,6 +369,9 @@ internal static class Program
             HostCurveChecks.Run(Check);
             ProfileUiChecks.Run(window, Check);
             TrayChecks.Run(window, Check);
+            AppearanceChecks.Run(window, Check);
+            LayoutChecks.Run(window, Check);
+            Stage3RegressionChecks.Run(window, Check);
             HiddenStartCheck.Finish(hidden, Check);
             Check(Cases.Failed.Count == 0, $"{Cases.Failed.Count} checks failed, first: {Cases.Failed.FirstOrDefault()}");
             Console.WriteLine($"All {passed} UI checks passed.");

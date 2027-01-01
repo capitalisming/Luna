@@ -69,7 +69,8 @@ public sealed class LocalStore(string directory)
                     return new(new(settings with
                     {
                         Language = Preferences.Languages.Contains(settings.Language) ? settings.Language : language,
-                        Theme = Enum.IsDefined(settings.Theme) ? settings.Theme : Theme.System
+                        Theme = Enum.IsDefined(settings.Theme) ? settings.Theme : Theme.System,
+                        Transparency = settings.Transparency is >= 0 and <= 100 ? settings.Transparency : defaults.Settings.Transparency
                     }, profiles, data.Schema == 1 ? null : data.Window, Curves: curves), damaged.Count > 0 || path != file, false);
                 }
                 catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { continue; }
@@ -100,7 +101,7 @@ public sealed class LocalStore(string directory)
             if (readOnly) throw new IOException("Read-only settings");
             if (data.Schema != Schema || data.Profiles.Length > Limit || !data.Profiles.All(Valid) ||
                 data.Curves is { } curves && (curves.Length > Limit || !curves.All(Valid)) ||
-                !Preferences.Languages.Contains(data.Settings.Language) || !Enum.IsDefined(data.Settings.Theme))
+                !data.Settings.Fits())
                 throw new InvalidDataException();
             Directory.CreateDirectory(directory);
             await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None,

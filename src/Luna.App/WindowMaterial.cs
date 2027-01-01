@@ -44,7 +44,9 @@ internal static class WindowMaterial
             void Apply()
             {
                 if (source.IsDisposed) return;
-                bool supported = !SystemParameters.HighContrast && SystemParameters.IsGlassEnabled;
+                // DWM accepts the material even while Windows shows a solid colour instead.
+                bool supported = !SystemParameters.HighContrast && SystemParameters.IsGlassEnabled &&
+                    DesktopHost.Personalization("EnableTransparency");
                 int kind = supported ? DesktopAcrylic : None;
                 int dark = host.Dark ? 1 : 0;
                 DwmSetWindowAttribute(source.Handle, DarkMode, in dark, sizeof(int));

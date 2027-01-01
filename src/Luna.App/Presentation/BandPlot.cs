@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 
@@ -18,12 +19,59 @@ public sealed class BandPlot : FrameworkElement
     private double Span => Math.Max(1, ActualWidth - 64);
     private double Range => Math.Max(1, ActualHeight - 66);
     private double X(double hz) => 40 + Span * Math.Log10(hz / 20) / 3;
-    private double limit = 6;
+    private double limit = 6, scale = 6; // Shown now and after the transition.
     private Func<double, double> response = _ => 0;
     private Func<double, double> others = _ => 0;
 
+    private static readonly DependencyProperty ProgressProperty = DependencyProperty.Register("Progress", typeof(double),
+        typeof(BandPlot), new FrameworkPropertyMetadata(1d, FrameworkPropertyMetadataOptions.AffectsRender,
+            (plot, _) => ((BandPlot)plot).waiting = false));
+    // An animation sets its first value only with the next frame. Until then the old picture stays.
+    private bool waiting;
+    private double Progress => waiting ? 0 : (double)GetValue(ProgressProperty);
+    // The picture that a transition starts from: levels on a log grid, the frequency of each dot and the scale.
+    private double[] oldLevels = [], oldDots = [];
+    private double oldLimit = 6;
+    private bool replacing;
+
+    /// <summary>Call before a whole new curve is set. The drawn curve then moves to it.</summary>
+    internal void Replace()
+    {
+        if (Points.Length == 0) return;
+        var dots = Points.Select((_, i) => Dot(i)).ToArray();
+        oldLevels = [.. Enumerable.Range(0, 513).Select(i => Drawn(20 * Math.Pow(1000, i / 512d)))];
+        oldDots = dots;
+        oldLimit = limit;
+        replacing = true;
+    }
+
+    /// <summary>The level on screen now. ResponseAt is where it ends.</summary>
+    internal double Drawn(double hz)
+    {
+        double level = response(hz), t = Progress;
+        if (t >= 1 || oldLevels.Length == 0) return level;
+        double at = Math.Clamp(Math.Log(hz / 20) / Math.Log(1000) * 512, 0, 512);
+        int i = Math.Min((int)at, 511);
+        double old = oldLevels[i] + (oldLevels[i + 1] - oldLevels[i]) * (at - i);
+        return old + (level - old) * t;
+    }
+
+    private double Dot(int index)
+    {
+        double hz = Points[index].Hz, t = Progress;
+        return t >= 1 || index >= oldDots.Length ? hz : oldDots[index] * Math.Pow(hz / oldDots[index], t);
+    }
+
     internal void UpdateResponse()
     {
+        waiting = false;
+        if (replacing)
+        {
+            Motion.Run(this, ProgressProperty);
+            waiting = HasAnimatedProperties;
+        }
+        else BeginAnimation(ProgressProperty, null);
+        replacing = false;
         response = PreviewResponse.Calculate(Points, Preamp);
         others = PreviewResponse.Calculate(Points, Preamp, Active);
         InvalidateVisual();
@@ -76,16 +124,17 @@ public sealed class BandPlot : FrameworkElement
         // Include all centre frequencies so even narrow filters meet their handles.
         int count = Math.Clamp((int)Math.Ceiling(Span * dpi), 512, 4096);
         var samples = new Point[count + 1 + Points.Length];
-        double peak = 0;
+        double peak = 0, t = Progress;
         for (int i = 0; i < samples.Length; i++)
         {
-            double hz = i <= count ? 20 * Math.Pow(1000, (double)i / count) : Points[i - count - 1].Hz;
-            double db = response(hz);
-            peak = Math.Max(peak, Math.Abs(db));
-            samples[i] = new(X(hz), db);
+            double hz = i <= count ? 20 * Math.Pow(1000, (double)i / count) : Dot(i - count - 1);
+            // The scale follows the final curve, or it would jump on the way.
+            peak = Math.Max(peak, Math.Abs(response(hz)));
+            samples[i] = new(X(hz), Drawn(hz));
         }
         Array.Sort(samples, (a, b) => a.X.CompareTo(b.X));
-        if (!IsMouseCaptured) limit = Math.Max(6, Math.Ceiling((peak - .000001) / 3) * 3);
+        if (!IsMouseCaptured) scale = Math.Max(6, Math.Ceiling((peak - .000001) / 3) * 3);
+        limit = t < 1 ? oldLimit + (scale - oldLimit) * t : scale;
         foreach (double db in new[] { limit, 0, -limit })
             Label(db.ToString("+0;-0;0", CultureInfo.InvariantCulture), 15, Y(db), muted);
         dc.DrawLine(new Pen(muted, .7) { DashStyle = new DashStyle(new[] { 2d, 5d }, 0) },
@@ -108,7 +157,7 @@ public sealed class BandPlot : FrameworkElement
             bool chosen = i == Points.Length;
             if (i == Active) continue;
             int index = chosen ? Active : i;
-            var p = Position(index);
+            var p = new Point(X(Dot(index)), Y(Drawn(Dot(index))));
             double r = chosen ? 6 : 4;
             if (chosen && IsKeyboardFocused) dc.DrawEllipse(null, new Pen(accent, 1), p, 11, 11);
             dc.DrawEllipse(chosen ? accent : Ink("Panel"), outline, p, r, r);

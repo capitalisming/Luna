@@ -83,12 +83,12 @@
         </RadioButton>
       </StackPanel>
     </Grid>
-    <ScrollViewer DockPanel.Dock="Top" MaxHeight="96" VerticalScrollBarVisibility="Auto" Focusable="False">
+    <ScrollViewer x:Name="NoticeArea" DockPanel.Dock="Top" MaxHeight="96" VerticalScrollBarVisibility="Auto" Focusable="False" SizeChanged="NoticeResized">
       <TextBlock x:Name="Notice" Foreground="{DynamicResource Warning}" TextWrapping="Wrap"
-                 Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
+                 Margin="0,0,14,12" AutomationProperties.LiveSetting="Polite"/>
     </ScrollViewer>
-    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-      <Grid Margin="0,0,0,10">
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Margin="-10,0,-16,0">
+      <Grid Margin="10,0,16,10">
         <StackPanel x:Name="DevicePage">
           <DockPanel Margin="5,4,0,0">
             <ComboBox x:Name="ToneBox" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="18"
@@ -154,7 +154,7 @@
               <DockPanel>
                 <Button x:Name="SaveCurve" DockPanel.Dock="Right" Content="{DynamicResource Create}" Margin="12,0,0,0" Click="SaveCurveClicked"/>
                 <TextBlock Text="{DynamicResource ProfileName}" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                <TextBox x:Name="CurveName" MaxLength="64" TextChanged="CurveNameChanged" AutomationProperties.Name="{DynamicResource ProfileName}"/>
+                <TextBox x:Name="CurveName" MaxLength="64" Background="{DynamicResource Hover}" TextChanged="CurveNameChanged" AutomationProperties.Name="{DynamicResource ProfileName}"/>
               </DockPanel>
             </Border>
             <StackPanel x:Name="CurveList"/>
@@ -208,6 +208,16 @@
               <ComboBox x:Name="ThemeBox" Width="180" DockPanel.Dock="Right" SelectionChanged="SettingsChanged" AutomationProperties.Name="{DynamicResource Theme}"/>
               <TextBlock Text="{DynamicResource Theme}" VerticalAlignment="Center"/>
             </DockPanel>
+          </Border>
+          <Border Style="{StaticResource Box}">
+            <StackPanel>
+              <DockPanel>
+                <Slider x:Name="TransparencyOption" Width="180" DockPanel.Dock="Right" Maximum="100" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                        ValueChanged="TransparencyChanged" AutomationProperties.Name="{DynamicResource Transparency}"/>
+                <TextBlock Text="{DynamicResource Transparency}" VerticalAlignment="Center"/>
+              </DockPanel>
+              <TextBlock x:Name="TransparencyHint" Text="{DynamicResource TransparencyOff}" Style="{StaticResource Hint}"/>
+            </StackPanel>
           </Border>
           <Border Style="{StaticResource Box}">
             <CheckBox x:Name="TrayOption" Content="{DynamicResource Tray}" Checked="SettingsChanged" Unchecked="SettingsChanged"/>

@@ -160,7 +160,11 @@ internal sealed class Shell(Window window, DesktopHost host)
             limit.Stop();
             async Task StopAsync()
             {
-                try { await host.StopAsync(normal); }
+                try
+                {
+                    dashboard?.Flush();
+                    await host.StopAsync(normal);
+                }
                 finally { frame.Continue = false; }
             }
         };
@@ -212,6 +216,7 @@ internal sealed class Shell(Window window, DesktopHost host)
         tray.Dispose();
         popup?.Close();
         icon?.Dispose();
+        dashboard?.Flush();
         await host.StopAsync(normal);
         Application.Current.Shutdown();
     }

@@ -49,8 +49,14 @@ reviews, not measurements or factory EQ, and have not been judged by ear. On the
 without gain or preamp counts as No EQ at any frequencies.
 Languages are English, Russian and Simplified Chinese. A native speaker has not reviewed the latter.
 
+A new preset, undo or readback moves the drawn curve to the new one in 170 ms, and a page fades in for the
+same time. Single edits are not animated. Motion follows the Windows setting for animation effects.
+Questions open Prompt, Luna's own window, where Enter and Escape refuse. Scroll bars, tool tips and
+menus are styled in Controls.xaml. Only the file dialogs and the startup failure message come from Windows.
+
 WindowMaterial uses WindowChrome and DWM system backdrop type 3 on Windows 11
-build 22621 and later. A translucent tint keeps the plot legible. The dashboard
+build 22621 and later. A translucent tint keeps the plot legible. The transparency setting changes
+its opacity from solid down to 30 %. The dashboard
 uses solid paper on earlier builds, in high contrast or when the API fails.
 Windows can suspend transparency according to desktop and accessibility settings.
 The mark and compact icon variants are in Brand.xaml. Controls.xaml owns the

@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Luna.Core;
 
 namespace Luna.App.Presentation;
@@ -24,7 +25,7 @@ public partial class Dashboard : UserControl
     private bool updating, applying;
     private string? failure;
     private string? language;
-    private (bool Dark, bool Contrast)? palette;
+    private (bool Dark, bool Contrast, int Glass)? palette;
     private DeviceState? previous;
     private Profile[] shown = [];
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
@@ -42,6 +43,9 @@ public partial class Dashboard : UserControl
     private readonly bool diagnostics;
     private bool syncingTone;
     private bool glass;
+    // The slider shows its effect at once and saves it after the movement ends.
+    private int? tint;
+    private readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private SavedCurve[] curves = [];
     private string? skipped;
     /// <summary>Set only by the installed app. Without it the option stays hidden.</summary>
@@ -55,8 +59,15 @@ public partial class Dashboard : UserControl
         this.diagnostics = diagnostics;
         InitializeComponent();
         DeviceTab.IsChecked = true;
-        Confirm = (title, text) => MessageBox.Show(Window.GetWindow(this), text, title,
-            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+        Confirm = (title, text) => new Prompt(this, title, text).ShowDialog() == true;
+        settle.Tick += async (_, _) =>
+        {
+            settle.Stop();
+            await SaveSettingsAsync();
+            // The slider may have moved again while the last value was written.
+            if (!settle.IsEnabled) tint = null;
+            Render();
+        };
         Editor.PresetChanged += SyncTone;
         Editor.Submit += async curve => await SubmitAsync(sound => new SetCurve(sound, curve));
         SizeChanged += (_, _) =>
@@ -77,7 +88,9 @@ public partial class Dashboard : UserControl
 
     // The device view has one more row and a hint under the plot. Keep both on screen.
     private void FitPlot() => Editor.Plot.Height = Math.Clamp(
-        ActualHeight - (ActualHeight < 520 ? 282 : 338) - (host.IsSimulator ? 0 : 74), 130, 690);
+        ActualHeight - (ActualHeight < 520 ? 282 : 338) - (host.IsSimulator ? 0 : 74) - NoticeArea.ActualHeight, 130, 690);
+
+    private void NoticeResized(object sender, SizeChangedEventArgs e) => FitPlot();
 
     private TrayPanel? trayPanel;
 
@@ -106,7 +119,7 @@ public partial class Dashboard : UserControl
     }
     // Enter closes the list first and changes the selection right after, within the same input event.
     private void ToneClosed(object? sender, EventArgs e) => Dispatcher.InvokeAsync(
-        () => choosing = ToneBox.IsDropDownOpen, System.Windows.Threading.DispatcherPriority.Input);
+        () => choosing = ToneBox.IsDropDownOpen, DispatcherPriority.Input);
 
     private async void ToneChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -160,20 +173,22 @@ public partial class Dashboard : UserControl
     {
         if (glass == enabled) return;
         glass = enabled;
-        palette = null;
-        Paint();
+        Render();
     }
 
     private void Paint()
     {
         bool dark = host.Dark, hc = SystemParameters.HighContrast;
-        if (palette == (dark, hc)) return;
-        palette = (dark, hc);
+        int through = glass && !hc ? tint ?? host.Settings.Transparency : 0;
+        if (palette == (dark, hc, through)) return;
+        palette = (dark, hc, through);
         static Color ColorOf(string hex) => (Color)ColorConverter.ConvertFromString(hex);
         void Set(string key, string light, string night, Brush accessible) =>
             Resources[key] = hc ? accessible : new SolidColorBrush(ColorOf(dark ? night : light));
 
-        Set("Paper", glass ? "#91F9F9F8" : "#F5F4F0", glass ? "#94141516" : "#1B1C1E", SystemColors.WindowBrush);
+        // Even the clearest setting keeps enough tint for the text to stay readable.
+        string alpha = ((int)Math.Round(255 * (1 - .7 * through / 100))).ToString("X2", CultureInfo.InvariantCulture);
+        Set("Paper", through > 0 ? $"#{alpha}F9F9F8" : "#F5F4F0", through > 0 ? $"#{alpha}141516" : "#1B1C1E", SystemColors.WindowBrush);
         Set("Hover", "#11000000", "#19FFFFFF", SystemColors.ControlBrush);
         Set("Panel", "#FCFBF8", "#232527", SystemColors.WindowBrush);
         Set("Edge", "#35000000", "#40FFFFFF", SystemColors.WindowTextBrush);
@@ -218,6 +233,9 @@ public partial class Dashboard : UserControl
             Logging.IsChecked = settings.Diagnostics;
             TrayOption.IsChecked = settings.CloseToTray;
             BatteryOption.IsChecked = settings.LowBattery;
+            if (tint == null) TransparencyOption.Value = settings.Transparency;
+            TransparencyOption.IsEnabled = glass;
+            TransparencyHint.Visibility = Show(!glass);
             var startup = Startup?.State;
             StartupBox.Visibility = Show(startup != null);
             StartupOption.IsChecked = startup == AutostartState.On;
@@ -415,19 +433,42 @@ public partial class Dashboard : UserControl
 
     private void Navigate(object sender, RoutedEventArgs e)
     {
-        DevicePage.Visibility = Show(sender == DeviceTab);
-        MicPage.Visibility = Show(sender == MicTab);
-        ProfilesPage.Visibility = Show(sender == ProfileTab);
-        SettingsPage.Visibility = Show(sender == SettingsTab);
+        foreach (var (tab, page) in new[] { (DeviceTab, DevicePage), (MicTab, MicPage), (ProfileTab, ProfilesPage), (SettingsTab, SettingsPage) })
+        {
+            page.Visibility = Show(sender == tab);
+            if (sender == tab) Motion.Run(page, OpacityProperty);
+        }
         if (sender == ProfileTab) Preset.Value = Level.Value;
         Scroller.ScrollToHome();
     }
 
     private async void SettingsChanged(object sender, RoutedEventArgs e)
     {
+        if (!updating) await SaveSettingsAsync();
+    }
+
+    private void TransparencyChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
         if (updating) return;
+        tint = (int)e.NewValue;
+        Paint();
+        settle.Stop();
+        settle.Start();
+    }
+
+    /// <summary>Call before exit. Hands over a slider value that still waits for the end of the movement.</summary>
+    internal void Flush()
+    {
+        if (!settle.IsEnabled) return;
+        settle.Stop();
+        _ = SaveSettingsAsync();
+    }
+
+    private async Task SaveSettingsAsync()
+    {
         await RunAsync(() => host.ConfigureAsync(new(Preferences.Languages[LanguageBox.SelectedIndex],
-            (Theme)ThemeBox.SelectedIndex, TrayOption.IsChecked == true, Logging.IsChecked == true, BatteryOption.IsChecked == true)));
+            (Theme)ThemeBox.SelectedIndex, TrayOption.IsChecked == true, Logging.IsChecked == true, BatteryOption.IsChecked == true,
+            (int)TransparencyOption.Value)));
     }
 
     private async void ScenarioChanged(object sender, SelectionChangedEventArgs e)
@@ -574,6 +615,7 @@ public partial class Dashboard : UserControl
         if (row.Children[^1] is TextBox) return;
         var label = row.Children[^1];
         var box = new TextBox { Text = curve.Name, MaxLength = 64 };
+        box.SetResourceReference(BackgroundProperty, "Hover");
         AutomationProperties.SetName(box, T("ProfileName") + " " + curve.Name);
         void Close()
         {

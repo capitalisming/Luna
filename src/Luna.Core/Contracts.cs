@@ -35,8 +35,11 @@ public interface IDeviceSession : IAsyncDisposable
     Task<Reading> ApplyAsync(SetDemoLevel command, CancellationToken token);
 }
 
-public sealed record Preferences(string Language, Theme Theme = Theme.System, bool CloseToTray = true, bool Diagnostics = false, bool LowBattery = true)
+public sealed record Preferences(string Language, Theme Theme = Theme.System, bool CloseToTray = true, bool Diagnostics = false,
+    bool LowBattery = true, int Transparency = 60)
 {
+    /// <summary>0 is a solid window, 100 lets the most of the desktop through.</summary>
+    public bool Fits() => Languages.Contains(Language) && Enum.IsDefined(Theme) && Transparency is >= 0 and <= 100;
     public static ImmutableArray<string> Languages { get; } = ["en", "ru", "zh"];
     /// <summary>The supported language of a culture, otherwise English.</summary>
     public static string LanguageOf(CultureInfo culture) =>

@@ -244,7 +244,7 @@ internal sealed class DesktopHost : IDashboardHost
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(Settings.Language switch { "ru" => "ru-RU", "zh" => "zh-CN", _ => "en-US" });
         CultureInfo.CurrentUICulture = CultureInfo.CurrentCulture;
         Dark = SystemParameters.HighContrast ? SystemColors.WindowColor.R < 128 :
-            Settings.Theme == Theme.Dark || (Settings.Theme == Theme.System && SystemDark());
+            Settings.Theme == Theme.Dark || (Settings.Theme == Theme.System && !Personalization("AppsUseLightTheme"));
 #pragma warning disable WPF0001
         window.ThemeMode = Settings.Theme switch
         {
@@ -257,16 +257,17 @@ internal sealed class DesktopHost : IDashboardHost
         Notify();
     }
 
-    private static bool SystemDark()
+    /// <summary>A switch from Windows Settings, Personalization. On unless Windows says otherwise.</summary>
+    internal static bool Personalization(string name)
     {
         try
         {
             return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                "AppsUseLightTheme", 1) is 0;
+                name, 1) is not 0;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
-            return false;
+            return true;
         }
     }
 
@@ -393,7 +394,7 @@ internal sealed class DesktopHost : IDashboardHost
 
     public Task ConfigureAsync(Preferences settings)
     {
-        if (closing || !Preferences.Languages.Contains(settings.Language) || !Enum.IsDefined(settings.Theme)) return Task.CompletedTask;
+        if (closing || !settings.Fits()) return Task.CompletedTask;
         data = data with { Settings = settings };
         UpdateAppearance();
         return PersistAsync();
