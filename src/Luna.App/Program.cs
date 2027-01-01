@@ -25,12 +25,12 @@ internal static class Program
         bool simulator = args.Contains("--simulator");
         bool probe = args.Contains("--measure") || args.Contains("--smoke");
         var key = @"Local\Luna.MoonAudio.41f6b4" + (probe ? ".Probe" : "");
-        using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, key + ".Show");
-        using var singleton = new Mutex(true, key, out bool first);
-        if (!first)
+        using var instance = Instance.Open(key);
+        if (instance is not { First: true })
         {
-            wake.Set();
-            return probe ? 3 : 0;
+            if (instance == null && !probe)
+                MessageBox.Show(Words.Get("Blocked", Preferences.LanguageOf(CultureInfo.CurrentUICulture)), "Luna");
+            return instance == null ? 4 : probe ? 3 : 0;
         }
         var root = probe ? Path.Combine(Environment.CurrentDirectory, "LunaProbe") :
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Luna", "Desktop");
@@ -58,7 +58,7 @@ internal static class Program
                     { Scenario = args.Contains("--absent") ? Scenario.Absent : Scenario.Normal } : new LiveBackend();
                 var host = new DesktopHost(window, store, result, log, backend);
                 var shell = new Shell(window, host);
-                shell.Start(wake);
+                shell.Start(instance.Wake);
                 var discovery = Stopwatch.StartNew();
                 async Task ScanAsync()
                 {
@@ -151,7 +151,17 @@ internal sealed class Shell(Window window, DesktopHost host)
         {
             exiting = true;
             tray.Visible = false;
-            _ = host.StopAsync(normal);
+            // Windows ends the process after this event. Let a write in progress finish or roll back.
+            var frame = new DispatcherFrame();
+            var limit = new DispatcherTimer(TimeSpan.FromSeconds(10), DispatcherPriority.Normal, (_, _) => frame.Continue = false, window.Dispatcher);
+            _ = StopAsync();
+            Dispatcher.PushFrame(frame);
+            limit.Stop();
+            async Task StopAsync()
+            {
+                try { await host.StopAsync(normal); }
+                finally { frame.Continue = false; }
+            }
         };
         changes.Tick += async (_, _) =>
         {

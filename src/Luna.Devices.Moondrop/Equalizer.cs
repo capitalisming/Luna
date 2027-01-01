@@ -91,6 +91,15 @@ public sealed class Equalizer
         return sum;
     }
 
+    /// <summary>Upper bound while each band may still be the one or already the other. Ignores both preamps.</summary>
+    internal double Mixed(Equalizer other, double hz)
+    {
+        var z = Z(hz);
+        double sum = 0;
+        for (int i = 0; i < filters.Length; i++) sum += Max(filters[i].Db(z), other.filters[i].Db(z));
+        return sum;
+    }
+
     public Response Plot(double low, double high, int points = 512)
     {
         if (!(low > 0 && low < high && high <= preset.SampleRate / 2d) || points is < 2 or > 65536)

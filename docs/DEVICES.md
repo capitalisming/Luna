@@ -2,7 +2,7 @@
 
 | Backend | What Luna can establish | What remains unknown |
 | --- | --- | --- |
-| GM01 Pro, `moondrop.gm01-pro` | Passive discovery by default. Opt-in link, battery, firmware, EQ, ENC and limited verified gain adjustment | Charging, general preset control and persistence |
+| GM01 Pro, `moondrop.gm01-pro` | Link, battery, firmware, EQ, ENC, indicator, prompts and gain on launch. Changes only on firmware 1.5.3 after an explicit action | Charging state, onboard presets and persistence |
 | Simulator, `sim.gm01` | Deterministic test scenarios and a synthetic setting | No observations about a physical headset |
 
 MOONDROP lists the [Gaming Maestro 01 Pro](https://moondroplab.com/en/products/gaming-maestro-01-pro)

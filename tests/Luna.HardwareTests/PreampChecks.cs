@@ -130,7 +130,8 @@ internal static class PreampChecks
 
     // Applies one change and checks every state the device went through.
     private static async Task<ConfigurationChecks.Device> Transition(Curve from, Curve to, Func<Curve, double> peak,
-        string name, int failAt = -1, int failAfter = -1, int failVerify = -1)
+        string name, int failAt = -1, int failAfter = -1, int failVerify = -1,
+        bool bandReply = false)
     {
         var initial = SoundProfiles.Encode(from);
         var target = SoundProfiles.Encode(to);
@@ -138,7 +139,9 @@ internal static class PreampChecks
         if (failVerify >= 0)
         {
             bool done = false;
-            device.GarbleIf = command => !done && command == 9 && device.Writes >= failVerify && (done = true);
+            // A readback reply: of a band or of the preamp, whichever comes first.
+            device.GarbleIf = command => !done && (command == 9 || command == 35 && !bandReply) &&
+                device.Writes >= failVerify && (done = true);
         }
         UpdateResult result;
         try { result = await Gm01Configuration.ApplyCoreAsync(device, initial, target, false, default); }
@@ -164,6 +167,8 @@ internal static class PreampChecks
             runs.Add(Transition(from, to, PeakOracle.Peak, name, failAfter: i));
         }
         runs.Add(Transition(from, to, PeakOracle.Peak, name, failVerify: clean.Writes));
+        int lastBand = clean.Log.Select(e => e.Op).Where(o => o.StartsWith('W')).ToList().FindLastIndex(o => o.StartsWith("W9.")) + 1;
+        runs.Add(Transition(from, to, PeakOracle.Peak, name, failVerify: lastBand, bandReply: true));
         await Task.WhenAll(runs);
         return clean;
     }

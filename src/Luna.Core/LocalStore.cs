@@ -11,7 +11,7 @@ public sealed class LocalStore(string directory)
     private readonly string file = Path.Combine(directory, "luna.json");
     private readonly SemaphoreSlim gate = new(1);
     private bool readOnly;
-    private bool damaged;
+    private readonly HashSet<string> damaged = [];
 
     public async Task<LoadResult> LoadAsync(string language)
     {
@@ -19,15 +19,21 @@ public sealed class LocalStore(string directory)
         try
         {
             var defaults = new LocalData(new(language), []);
+            readOnly = false;
+            damaged.Clear();
             foreach (string path in new[] { file, file + ".bak" })
             {
                 try
                 {
                     await using var input = File.OpenRead(path);
                     if (input.Length > 1024 * 1024) throw new JsonException();
-                    var data = await JsonSerializer.DeserializeAsync<LocalData>(input).ConfigureAwait(false)
-                        ?? throw new JsonException();
-                    if (data.Schema > 2 || data.Profiles?.Any(x => x?.Schema > 1) == true)
+                    using var json = await JsonDocument.ParseAsync(input).ConfigureAwait(false);
+                    // A newer version may store other types. Recognize its file before reading the rest.
+                    if (json.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty("Schema", out var schema) &&
+                        schema.ValueKind == JsonValueKind.Number && schema.GetDouble() > 2)
+                        return new(defaults, true, readOnly = true);
+                    var data = json.Deserialize<LocalData>() ?? throw new JsonException();
+                    if (data.Profiles?.Any(x => x?.Schema > 1) == true)
                         return new(defaults, true, readOnly = true);
                     if (data.Schema < 1) throw new JsonException();
                     var settings = data.Settings ?? defaults.Settings;
@@ -36,16 +42,16 @@ public sealed class LocalStore(string directory)
                     {
                         Language = Preferences.Languages.Contains(settings.Language) ? settings.Language : language,
                         Theme = Enum.IsDefined(settings.Theme) ? settings.Theme : Theme.System
-                    }, profiles, data.Schema == 1 ? null : data.Window), damaged || path != file, false);
+                    }, profiles, data.Schema == 1 ? null : data.Window), damaged.Count > 0 || path != file, false);
                 }
                 catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { continue; }
-                catch (JsonException) { damaged = true; }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException) { damaged.Add(path); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     return new(defaults, true, readOnly = true);
                 }
             }
-            return new(defaults, damaged, false);
+            return new(defaults, damaged.Count > 0, false);
         }
         finally { gate.Release(); }
     }
@@ -71,10 +77,10 @@ public sealed class LocalStore(string directory)
                 await JsonSerializer.SerializeAsync(output, data).ConfigureAwait(false);
                 await output.FlushAsync().ConfigureAwait(false);
             }
-            if (File.Exists(file))
-                File.Replace(temp, file, file + (damaged ? ".damaged" : ".bak"), true);
+            foreach (string path in damaged) File.Move(path, path + ".damaged", true);
+            damaged.Clear();
+            if (File.Exists(file)) File.Replace(temp, file, file + ".bak", true);
             else File.Move(temp, file);
-            damaged = false;
         }
         finally { gate.Release(); }
     }

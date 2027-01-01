@@ -17,6 +17,9 @@ public interface IDashboardHost
     event Action Changed;
     Task SwitchModeAsync();
     Task RefreshAsync();
+    /// <summary>Another program changed the EQ since it was last shown. A curve write replaces it only after Apply.</summary>
+    bool CurveChanged { get; }
+    Task VerifyCurveAsync();
     Task SubmitAsync(Change change);
     Task<Curve?> ImportCurveAsync();
     Task ExportCurveAsync(Curve curve);

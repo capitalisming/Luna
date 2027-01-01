@@ -6,6 +6,9 @@ using System.Windows.Media;
 using System.Windows.Shell;
 using Luna.App.Presentation;
 
+// A portable copy may run from a download folder. Never load a system library from there.
+[assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+
 namespace Luna.App;
 
 internal static class WindowMaterial

@@ -71,26 +71,6 @@ internal static class Gm01Configuration
             throw new DeviceException(Fault.Invalid);
     }
 
-    // The state after each write. Index -1 is the preamp. Bands change one at a time, so a boost can
-    // briefly lose the cut that masks it. The preamp stays low enough for every state in between.
-    private static List<(int Index, DspSnapshot State)> Plan(DspSnapshot initial, DspSnapshot target, int[] order)
-    {
-        var states = new List<DspSnapshot>();
-        var bands = initial.Bands;
-        foreach (int index in order)
-            states.Add(new(bands = bands.SetItem(index, target.Bands[index]), 0));
-        double hold = Math.Min(initial.PreampDb, target.PreampDb);
-        double peak = states.SkipLast(1).Select(Gm01Level.Peak).DefaultIfEmpty(0).Max();
-        if (hold + peak > Gm01Level.Tolerance) hold = Math.Floor(-peak * 256) / 256;
-        if (hold < -96) throw new DeviceException(Fault.Invalid);
-
-        var steps = new List<(int, DspSnapshot)>();
-        if (hold < initial.PreampDb) steps.Add((-1, initial with { PreampDb = hold }));
-        steps.AddRange(order.Zip(states, (index, state) => (index, state with { PreampDb = hold })));
-        if (hold < target.PreampDb) steps.Add((-1, target));
-        return steps;
-    }
-
     internal static async Task<UpdateResult> ApplyCoreAsync(Stream stream, DspSnapshot expected, DspSnapshot target,
         bool trial, CancellationToken ct, Action<string>? report = null)
     {
@@ -99,7 +79,7 @@ internal static class Gm01Configuration
         var initial = await reader.DspAsync().ConfigureAwait(false);
         if (!Gm01Profiles.Same(initial, expected)) throw new DeviceException(Fault.Invalid);
         return await WriteCurveAsync(stream, reader, initial, target,
-            Enumerable.Range(0, 10).Where(i => initial.Bands[i] != target.Bands[i]), trial, ct, report).ConfigureAwait(false);
+            [.. Enumerable.Range(0, 10).Where(i => initial.Bands[i] != target.Bands[i])], trial, ct, report).ConfigureAwait(false);
     }
 
     /// <summary>Replaces the whole curve without reading the ten bands first, which would take over a second.
@@ -112,61 +92,63 @@ internal static class Gm01Configuration
         if (Gm01Profiles.Same(confirmed, target)) return UpdateResult.Unchanged;
         var reader = await StartAsync(stream, ct).ConfigureAwait(false);
         if (await reader.PreampAsync().ConfigureAwait(false) != confirmed.PreampDb) throw new DeviceException(Fault.Invalid);
-        return await WriteCurveAsync(stream, reader, confirmed, target, Enumerable.Range(0, 10), false, ct, null).ConfigureAwait(false);
+        return await WriteCurveAsync(stream, reader, confirmed, target, [.. Enumerable.Range(0, 10)], false, ct, null).ConfigureAwait(false);
     }
 
+    // Whatever stops a write after its first frame, the old values have to go back.
+    // The headset can lose a frame without telling. The preamp stays low enough for any mix of old and new
+    // bands and rises only after all ten were read back.
     private static async Task<UpdateResult> WriteCurveAsync(Stream stream, Gm01Reader reader, DspSnapshot initial,
-        DspSnapshot target, IEnumerable<int> bands, bool trial, CancellationToken ct, Action<string>? report)
+        DspSnapshot target, int[] bands, bool trial, CancellationToken ct, Action<string>? report)
     {
-        var order = bands
-            .OrderBy(i => Math.Max(0, target.Bands[i].GainDb) - Math.Max(0, initial.Bands[i].GainDb)).ToArray();
-        var steps = Plan(initial, target, order);
-        if (steps.Count == 0) return UpdateResult.Unchanged;
-        var applied = new Stack<(int Index, DspSnapshot Before)>();
-        var state = initial;
-        var result = UpdateResult.Uncertain;
+        if (Gm01Profiles.Same(initial, target)) return UpdateResult.Unchanged;
+        double hold = Math.Min(initial.PreampDb, target.PreampDb);
+        double peak = Gm01Level.MixedPeak(initial, target);
+        if (hold + peak > Gm01Level.Tolerance) hold = Math.Floor(-peak * 256) / 256;
+        if (hold < -96) throw new DeviceException(Fault.Invalid);
+
+        async Task MoveAsync(Gm01Reader io, DspSnapshot to, bool lower, Func<Stream, byte[], CancellationToken, Task> send, CancellationToken token)
+        {
+            if (lower)
+            {
+                await send(stream, Encode(to with { PreampDb = hold }, -1), token).ConfigureAwait(false);
+                if (await io.PreampAsync().ConfigureAwait(false) != hold) throw new DeviceException(Fault.Write);
+            }
+            foreach (int index in bands) await send(stream, Encode(to, index), token).ConfigureAwait(false);
+            if (!(await io.BandsAsync().ConfigureAwait(false)).SequenceEqual(to.Bands)) throw new DeviceException(Fault.Write);
+            if (hold < to.PreampDb) await send(stream, Encode(to, -1), token).ConfigureAwait(false);
+            if (await io.PreampAsync().ConfigureAwait(false) != to.PreampDb) throw new DeviceException(Fault.Write);
+            await io.RequireLinkAsync().ConfigureAwait(false);
+        }
+
+        ct.ThrowIfCancellationRequested();
         bool matched = false;
         try
         {
-            foreach (var (index, next) in steps)
-            {
-                ct.ThrowIfCancellationRequested();
-                applied.Push((index, state));
-                state = next;
-                await SendCurveAsync(stream, Encode(next, index), ct).ConfigureAwait(false);
-                // Boosts rely on a lowered preamp, so confirm it before the first band.
-                if (index == -1 && applied.Count == 1 && steps.Count > 1 &&
-                    await reader.PreampAsync().ConfigureAwait(false) != next.PreampDb) throw new DeviceException(Fault.Write);
-            }
-            var observed = await reader.DspAsync().ConfigureAwait(false);
-            matched = Gm01Profiles.Same(observed, target);
-            report?.Invoke($"EQ target matched={matched}, preamp={observed.PreampDb}, bands matched={observed.Bands.Count(b => b == target.Bands[b.Index])}/10");
-            if (matched && !trial) result = UpdateResult.Applied;
+            await MoveAsync(reader, target, hold < initial.PreampDb, SendCurveAsync, ct).ConfigureAwait(false);
+            matched = true;
+            if (!trial) return UpdateResult.Applied;
         }
-        catch (Exception ex) when (ex is IOException or DeviceException or OperationCanceledException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             report?.Invoke($"EQ interrupted: {ex.GetType().Name}");
         }
-        finally
+        report?.Invoke($"EQ target matched={matched}");
+        var result = UpdateResult.Uncertain;
+        // Never restore through a replacement handle.
+        using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(9));
+        try
         {
-            if (result != UpdateResult.Applied && applied.Count > 0)
-            {
-                using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(9));
-                try
-                {
-                    // A band not reached yet may hold a value from another program. It goes first, while the
-                    // preamp is still at its lowest.
-                    foreach (int index in order.Where(i => applied.All(a => a.Index != i)))
-                        await SendAsync(stream, Encode(initial, index), recovery.Token).ConfigureAwait(false);
-                    // Reverse dependency order. Never restore through a replacement handle.
-                    foreach (var (index, before) in applied)
-                        await SendAsync(stream, Encode(before, index), recovery.Token).ConfigureAwait(false);
-                    var restored = await new Gm01Reader(stream, recovery.Token, null).DspAsync().ConfigureAwait(false);
-                    if (Gm01Profiles.Same(restored, initial)) result = UpdateResult.Restored;
-                }
-                catch (Exception ex) when (ex is IOException or DeviceException or OperationCanceledException)
-                { result = UpdateResult.Uncertain; }
-            }
+            var io = new Gm01Reader(stream, recovery.Token, null) { SkipLate = true };
+            // Takes a late reply out of the way, which could otherwise answer the preamp query with an old value.
+            await io.RequireLinkAsync().ConfigureAwait(false);
+            bool raised = await io.PreampAsync().ConfigureAwait(false) != hold;
+            await MoveAsync(io, initial, raised, SendAsync, recovery.Token).ConfigureAwait(false);
+            result = UpdateResult.Restored;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            report?.Invoke($"EQ restore interrupted: {ex.GetType().Name}");
         }
         report?.Invoke($"EQ result={result}");
         if (trial && !matched && result == UpdateResult.Restored) throw new DeviceException(Fault.Write);
@@ -214,7 +196,7 @@ internal static class Gm01Configuration
             report?.Invoke($"{kind} target matched={matched}");
             if (matched && !trial) result = UpdateResult.Applied;
         }
-        catch (Exception ex) when (ex is IOException or DeviceException or OperationCanceledException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         { report?.Invoke($"{kind} interrupted: {ex.GetType().Name}"); }
         finally
         {
@@ -224,10 +206,10 @@ internal static class Gm01Configuration
                 try
                 {
                     await SendAsync(stream, Frame(initial), recovery.Token).ConfigureAwait(false);
-                    var restored = await new Gm01Reader(stream, recovery.Token, null).ControlAsync(kind).ConfigureAwait(false);
+                    var restored = await new Gm01Reader(stream, recovery.Token, null) { SkipLate = true }.ControlAsync(kind).ConfigureAwait(false);
                     if (Payload(restored).SequenceEqual(initial)) result = UpdateResult.Restored;
                 }
-                catch (Exception ex) when (ex is IOException or DeviceException or OperationCanceledException)
+                catch (Exception ex) when (ex is not OutOfMemoryException)
                 { result = UpdateResult.Uncertain; }
             }
         }

@@ -47,7 +47,7 @@ internal static partial class HidInventory
             if (ReadIds(parent, ref buffer).Contains(ParentId, StringComparer.OrdinalIgnoreCase))
             {
                 counts[parent] = counts.GetValueOrDefault(parent) + 1;
-                details?.Add(Describe(set, ref info, in hid));
+                details?.Add(Describe(set, ref info, in hid, parent));
             }
         }
     }

@@ -23,14 +23,17 @@ internal sealed class DesktopHost : IDashboardHost
     private readonly DispatcherTimer monitor = new(DispatcherPriority.Background);
     private bool switching;
     private int retries;
-    private bool writing;
+    private bool writing, failedWrite;
     private Task checking = Task.CompletedTask;
     private DeviceState? lastLogged;
+    private Curve? shown;
+    private long verified;
     private LocalData data;
     private bool closing, suspended;
     public event Action? Changed;
     public event Action? StatusChanged;
     public bool StorageError { get; private set; }
+    public bool CurveChanged { get; private set; }
     public Preferences Settings => data.Settings;
     public Placement? Placement => data.Window;
     public DeviceState State => controller.State;
@@ -50,6 +53,7 @@ internal sealed class DesktopHost : IDashboardHost
         simulator = backend as SimulatedDevice;
         controller = new DeviceController(backend);
         controller.Changed += OnState;
+        controller.Unexpected += OnUnexpected;
         monitor.Tick += MonitorTick;
         UpdateAppearance();
     }
@@ -59,11 +63,60 @@ internal sealed class DesktopHost : IDashboardHost
         monitor.Stop();
         if (IsSimulator || closing || suspended || switching || writing) return;
         if (State.Status == Connection.Connected) await CheckAsync();
-        else { retries++; await controller.RefreshAsync(); }
+        else { retries++; await ScanAsync(); }
     }
 
     // The controller ignores a second check. Keep the task that a submit has to wait for.
     private Task CheckAsync() => checking = checking.IsCompleted ? controller.CheckAsync() : checking;
+
+    private bool Fresh => verified != 0 && Environment.TickCount64 - verified <= 5000;
+
+    /// <summary>Other programs can change the EQ at any time. The headset cannot lock it, so read it right before use.</summary>
+    public async Task VerifyCurveAsync()
+    {
+        if (IsSimulator || closing || suspended || switching || writing) return;
+        monitor.Stop();
+        await IdleAsync();
+        if (!Fresh && State.Confirmed?.Sound?.Eq != null) await (checking = ReadCurveAsync());
+        Notify();
+        Schedule();
+    }
+
+    // Whoever waited for the same check may have started the next one.
+    private async Task IdleAsync()
+    {
+        while (!checking.IsCompleted) await checking;
+    }
+
+    private async Task ReadCurveAsync()
+    {
+        await controller.CheckAsync(true);
+        // Only another program can set a curve that Luna cannot show.
+        if (shown != null && State is { Status: Connection.Connected, Confirmed.Sound: { Eq: null } }) CurveChanged = true;
+        Track();
+    }
+
+    // Compares the EQ with the curve the user saw last.
+    private void Compare()
+    {
+        if (State is not { Status: Connection.Connected, Confirmed.Sound.Eq: { } curve }) return;
+        if (shown != null && curve != shown) CurveChanged = true;
+        shown = curve;
+    }
+
+    // Call after the EQ itself was read or written.
+    private void Track()
+    {
+        Compare();
+        verified = State is { Status: Connection.Connected, Confirmed.Sound.Eq: not null } ? Environment.TickCount64 : 0;
+    }
+
+    private void Forget()
+    {
+        shown = null;
+        verified = 0;
+        CurveChanged = false;
+    }
 
     private void Schedule()
     {
@@ -74,7 +127,7 @@ internal sealed class DesktopHost : IDashboardHost
             retries = 0;
             monitor.Interval = TimeSpan.FromSeconds(window.IsVisible ? 8 : 25);
         }
-        else if (State.Error is Fault.LinkLost or Fault.Busy or Fault.Timeout or Fault.Read or Fault.Removed ||
+        else if (State.Error is Fault.LinkLost or Fault.Busy or Fault.Timeout or Fault.Read or Fault.Removed || (State.Error == Fault.Invalid && !failedWrite) ||
             (State.Status == Connection.Disconnected && retries < 3))
             monitor.Interval = TimeSpan.FromSeconds(retries < 4 ? 3 : 15);
         else return;
@@ -87,8 +140,8 @@ internal sealed class DesktopHost : IDashboardHost
         // A write verifies the receiver itself. Interrupting it would hide its result.
         if (IsSimulator || closing || suspended || switching || writing) return Task.CompletedTask;
         // The user has to see how a failed change ended. Only an explicit refresh clears it.
-        if (State.Error is Fault.Uncertain or Fault.Restored or Fault.Invalid) return Task.CompletedTask;
-        if (State.Status != Connection.Connected) return RefreshAsync();
+        if (failedWrite) return Task.CompletedTask;
+        if (State.Status != Connection.Connected) return RescanAsync();
         monitor.Stop();
         return CheckAsync();
     }
@@ -99,21 +152,37 @@ internal sealed class DesktopHost : IDashboardHost
             throw new DeviceException(Fault.Busy);
         monitor.Stop();
         writing = true;
+        bool sent = false;
+        var ended = Fault.None;
         try
         {
             // A link check in progress would reject the change as busy.
-            await checking;
+            await IdleAsync();
+            if (change is SetCurve && !Fresh) await (checking = ReadCurveAsync());
+            if (change is SetCurve && State.Confirmed?.Sound is { } found && found.Eq != change.Expected.Eq)
+                throw new DeviceException(Fault.Changed);
             // The check may have published newer readings, such as the Windows volume.
             if (State.Confirmed?.Sound is { } now && SameSetting(change, now)) change = change with { Expected = now };
+            sent = State.Status == Connection.Connected;
             await controller.SubmitAsync(change);
+            ended = State.Error;
         }
+        catch (DeviceException e) { ended = e.Fault; throw; }
         finally
         {
             writing = false;
+            // Luna may have written this curve, completely or not. Do not blame another program for it.
+            // Any other fault means that nothing was sent, so a change found later is not Luna's.
+            if (sent && change is SetCurve && ended is (Fault.None or Fault.Restored or Fault.Uncertain or Fault.Removed))
+            {
+                Forget();
+                Track();
+            }
+            failedWrite = State.Error is Fault.Uncertain or Fault.Restored or Fault.Invalid;
             Notify();
             Schedule();
             // Sleep cancels a write. Resume may have arrived while it was still finishing.
-            if (!suspended && State.Status == Connection.Suspended) _ = RefreshAsync();
+            if (!suspended && State.Status == Connection.Suspended) _ = RescanAsync();
         }
     }
 
@@ -181,6 +250,8 @@ internal sealed class DesktopHost : IDashboardHost
         }
     }
 
+    private void OnUnexpected(string type) => window.Dispatcher.InvokeAsync(() => log.Record("Unexpected " + type));
+
     private void OnState()
     {
         var state = State;
@@ -189,6 +260,7 @@ internal sealed class DesktopHost : IDashboardHost
             if (lastLogged?.Status != state.Status || lastLogged.Error != state.Error)
                 log.Record($"{state.Status} {state.Error}", state.Status is Connection.Connecting or Connection.Discovering);
             lastLogged = state;
+            if (!writing) Compare();
             Notify();
             Schedule();
         }, DispatcherPriority.Normal);
@@ -215,23 +287,41 @@ internal sealed class DesktopHost : IDashboardHost
             IDeviceBackend backend = simulator is null ? new LiveBackend() : simulator;
             controller = new DeviceController(backend);
             controller.Changed += OnState;
+            controller.Unexpected += OnUnexpected;
             log.Record(IsSimulator ? "Simulator" : "Inventory");
+            Forget();
             if (suspended) await controller.SuspendAsync();
-            else await controller.RefreshAsync();
+            else await ScanAsync();
             if (!closing && suspended && controller.State.Status != Connection.Suspended)
                 await controller.SuspendAsync();
             if (!closing && !suspended && controller.State.Status == Connection.Suspended)
-                await controller.RefreshAsync();
+                await ScanAsync();
         }
         finally { switching = false; Notify(); Schedule(); }
     }
 
+    /// <summary>The user asks for the current settings, so whatever is found needs no warning.</summary>
     public Task RefreshAsync()
+    {
+        if (switching || suspended || closing || writing) return Task.CompletedTask;
+        Forget();
+        return RescanAsync();
+    }
+
+    private Task RescanAsync()
     {
         if (switching || suspended || closing || writing) return Task.CompletedTask;
         retries = 0;
         monitor.Stop();
-        return controller.RefreshAsync();
+        return ScanAsync();
+    }
+
+    private async Task ScanAsync()
+    {
+        failedWrite = false;
+        await controller.RefreshAsync();
+        Track();
+        if (CurveChanged) Notify();
     }
 
     public Task PowerAsync(bool sleep)
@@ -241,7 +331,7 @@ internal sealed class DesktopHost : IDashboardHost
         suspended = sleep;
         if (switching) return Task.CompletedTask;
         log.Record(sleep ? "Suspend" : "Resume");
-        return sleep ? controller.SuspendAsync() : RefreshAsync();
+        return sleep ? controller.SuspendAsync() : RescanAsync();
     }
 
     public Task SimulateAsync(Scenario scenario)

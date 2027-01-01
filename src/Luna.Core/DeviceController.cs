@@ -3,7 +3,7 @@ namespace Luna.Core;
 /// <summary>One serialized session. A rescan, suspend or stop supersedes prior work.</summary>
 public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout = null) : IAsyncDisposable
 {
-    private enum Job { Scan, Write, Submit, Check, Suspend, Stop }
+    private enum Job { Scan, Write, Submit, Check, Curve, Suspend, Stop }
     private readonly object sync = new();
     private readonly SemaphoreSlim lane = new(1);
     private CancellationTokenSource? current;
@@ -14,12 +14,14 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
 
     public DeviceState State => Volatile.Read(ref state);
     public event Action? Changed;
+    /// <summary>The type name of an exception that no device fault explains.</summary>
+    public event Action<string>? Unexpected;
     public Task RefreshAsync(CancellationToken token = default) => Start(Job.Scan, null, token);
     public Task SuspendAsync() => Start(Job.Suspend, null, default);
     public Task ApplyAsync(SetDemoLevel command, CancellationToken token = default) =>
         Start(Job.Write, command, token);
 
-    public Task CheckAsync() => Start(Job.Check, null, default);
+    public Task CheckAsync(bool curve = false) => Start(curve ? Job.Curve : Job.Check, null, default);
     public Task SubmitAsync(Change change) => Start(Job.Submit, null, default, change);
 
     private Task Start(Job job, SetDemoLevel? command, CancellationToken token, Change? change = null)
@@ -28,11 +30,11 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             token.ThrowIfCancellationRequested();
-            if (job is Job.Check or Job.Submit)
+            if (job is Job.Check or Job.Curve or Job.Submit)
             {
                 if (current != null || session is not ISoundSession ||
                     state is not { Status: Connection.Connected, Stale: false, Identity.Transport: Transport.UsbHid })
-                    return job == Job.Check ? Task.CompletedTask : Task.FromException(new DeviceException(Fault.Busy));
+                    return job != Job.Submit ? Task.CompletedTask : Task.FromException(new DeviceException(Fault.Busy));
                 if (job == Job.Submit && (change == null || !change.Expected.Editable ||
                     !ReferenceEquals(state.Confirmed?.Sound, change.Expected)))
                     return Task.FromException(new DeviceException(Fault.Invalid));
@@ -47,11 +49,11 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
                     return Task.FromException(new DeviceException(Fault.Invalid));
             }
 
-            current?.Cancel();
+            var replaced = current;
             var ticket = current = CancellationTokenSource.CreateLinkedTokenSource(token);
             var initial = job switch
             {
-                Job.Check => state,
+                Job.Check or Job.Curve => state,
                 Job.Submit => state with { Saving = true },
                 Job.Write => state with { Pending = command, Error = Fault.None },
                 Job.Suspend => new DeviceState(Connection.Suspended),
@@ -59,6 +61,8 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
                 _ => new DeviceState(state.Identity == null ? Connection.Discovering : Connection.Reconnecting)
             };
             Volatile.Write(ref state, initial);
+            // Last, because the replaced job can finish inside this call and must see that it was replaced.
+            replaced?.Cancel();
             return Task.Run(() => RunAsync(job, initial, ticket, token, change));
         }
     }
@@ -66,6 +70,7 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
     private async Task RunAsync(Job job, DeviceState initial, CancellationTokenSource ticket, CancellationToken external, Change? change)
     {
         var entered = false;
+        var superseded = false;
         var final = initial;
         try
         {
@@ -101,6 +106,7 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
             ticket.Token.ThrowIfCancellationRequested();
             var reading = job == Job.Submit ? await ((ISoundSession)session!).SubmitAsync(change!, ticket.Token).ConfigureAwait(false)
                 : job == Job.Check ? await ((ISoundSession)session!).CheckLinkAsync(ticket.Token).ConfigureAwait(false)
+                : job == Job.Curve ? await ((ISoundSession)session!).ReadCurveAsync(ticket.Token).ConfigureAwait(false)
                 : initial.Pending is { } command
                 ? await session!.ApplyAsync(command, ticket.Token).ConfigureAwait(false)
                 : await session!.ReadAsync(ticket.Token).ConfigureAwait(false);
@@ -125,8 +131,10 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
             };
             // The session reports the listed faults only when nothing was written or a rollback is confirmed.
             if (job == Job.Submit && error is not (Fault.Restored or Fault.Invalid or Fault.Unsupported or Fault.Busy
-                or Fault.LinkLost or Fault.Denied or Fault.Removed))
+                or Fault.LinkLost or Fault.Denied or Fault.Removed or Fault.Wired or Fault.Multiple))
                 error = Fault.Uncertain;
+            if (ex is not (DeviceException or OperationCanceledException or IOException or UnauthorizedAccessException))
+                Unexpected?.Invoke(ex.GetType().Name);
             final = error switch
             {
                 Fault.Removed => new(Error: error),
@@ -163,7 +171,10 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
                 ticket.Dispose();
             }
             if (accepted) Changed?.Invoke();
+            superseded = !accepted;
         }
+        // Sleep replaced this write. The new state cannot show how it ended, so the caller has to.
+        if (superseded && job == Job.Submit && final.Error != Fault.None && !disposed) throw new DeviceException(final.Error);
     }
 
     private static void Validate(Reading reading)

@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Luna.Core;
 
 public enum Connection { Disconnected, Discovering, Connecting, Connected, Reconnecting, Suspended, Unavailable, Faulted }
-public enum Fault { None, LinkUnknown, LinkLost, Busy, Timeout, Read, Write, Unsupported, Invalid, Removed, Multiple, Storage, Denied, Restored, Uncertain, Wired }
+public enum Fault { None, LinkUnknown, LinkLost, Busy, Timeout, Read, Write, Unsupported, Invalid, Removed, Multiple, Storage, Denied, Restored, Uncertain, Wired, Changed }
 public enum Support { Unknown, Unsupported, Supported }
 public enum Transport { UsbHid, Simulation }
 public enum Theme { System, Light, Dark }

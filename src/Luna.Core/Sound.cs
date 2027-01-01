@@ -4,7 +4,18 @@ namespace Luna.Core;
 
 public enum Shape { LowShelf = 1, Peak, HighShelf }
 public readonly record struct Filter(Shape Shape, int Hertz, double Quality, double Gain);
-public sealed record Curve(ImmutableArray<Filter> Bands, double Preamp);
+public sealed record Curve(ImmutableArray<Filter> Bands, double Preamp)
+{
+    // ImmutableArray compares by reference, a second reading of the same curve has to be equal.
+    public bool Equals(Curve? other) => other != null && Preamp == other.Preamp && Bands.AsSpan().SequenceEqual(other.Bands.AsSpan());
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Preamp);
+        foreach (var band in Bands) hash.Add(band);
+        return hash.ToHashCode();
+    }
+}
 public enum OutputGain { High, Mid, Low }
 public sealed record Voice(bool Enabled, byte Level, byte VoiceId);
 public sealed record AudioLevel(float Scalar, bool Muted);
@@ -25,5 +36,7 @@ public interface ISoundBackend : IDeviceBackend { }
 public interface ISoundSession : IDeviceSession
 {
     Task<Reading> CheckLinkAsync(CancellationToken token);
+    /// <summary>Reads only the EQ again. An unchanged curve keeps the confirmed Sound instance.</summary>
+    Task<Reading> ReadCurveAsync(CancellationToken token);
     Task<Reading> SubmitAsync(Change change, CancellationToken token);
 }

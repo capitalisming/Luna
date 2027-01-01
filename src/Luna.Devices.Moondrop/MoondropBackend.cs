@@ -16,11 +16,18 @@ public sealed class MoondropBackend : IDeviceBackend
         Task.Run<IReadOnlyList<DeviceIdentity>>(() =>
         {
             if (!OperatingSystem.IsWindows()) throw new DeviceException(Fault.Unsupported);
-            return HidInventory.Scan(token)
+            return Receivers(HidInventory.Scan(token))
                 .Select(item => new DeviceIdentity(0x35D8, 0x0133, "MOONDROP", "GM01 Pro",
                     ModelId, $"usb-{item.Key:X}", Transport.UsbHid, item.Value))
                 .ToArray();
         }, token);
+
+    /// <summary>A headset charging from this PC is a second device with one collection. The receiver controls it.</summary>
+    internal static IEnumerable<KeyValuePair<uint, int>> Receivers(IEnumerable<KeyValuePair<uint, int>> found)
+    {
+        var all = found.ToArray();
+        return all.Any(p => p.Value > 1) ? all.Where(p => p.Value > 1) : all;
+    }
 
     public Task<IDeviceSession> OpenAsync(DeviceIdentity device, CancellationToken token)
     {

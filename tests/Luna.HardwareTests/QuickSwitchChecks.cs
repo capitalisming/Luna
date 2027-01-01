@@ -32,18 +32,38 @@ internal static class QuickSwitchChecks
         return (port.Device, session, sound);
     }
 
-    // Link, firmware and preamp queries, the writes, one readback. Returns what happened in between.
-    private static string[] Writing(ConfigurationChecks.Device device, string name)
+    // Link, firmware and preamp queries, a lowered preamp with its readback, the ten bands and their readback,
+    // only then a raised preamp, and the preamp and link readback. Exactly this and nothing else.
+    private static void Writing(ConfigurationChecks.Device device, Curve from, bool lowers, bool raises, string name)
     {
         var log = device.Log.Select(e => e.Op).ToArray();
         string all = $"{name}: {string.Join(' ', log)}";
-        Require(log.Length > Readback.Length + 3 && log[..3].SequenceEqual(Before) && log[3].StartsWith('W'),
-            "link, firmware and preamp queries before the first write, " + all);
-        Require(log[^Readback.Length..].SequenceEqual(Readback), "one EQ readback and nothing else at the end, " + all);
-        var middle = log[Before.Length..^Readback.Length];
-        Require(middle.Where(o => o.StartsWith("W9.")).Order().SequenceEqual(BandWrites), "ten bands written once, " + all);
-        Require(middle.All(o => o.StartsWith('W') || o == "R35"), "no other queries between writes, " + all);
-        return middle;
+        int first = Before.Length + (lowers ? 2 : 0);
+        string[] expected =
+        [
+            .. Before, .. lowers ? ["W35", "R35"] : Array.Empty<string>(),
+            .. log.Skip(first).Take(10).Order(), // The bands in any order.
+            .. Readback[..^2], .. raises ? ["W35"] : Array.Empty<string>(), .. Readback[^2..]
+        ];
+        string[] actual = [.. log[..Math.Min(first, log.Length)], .. log.Skip(first).Take(10).Order(), .. log.Skip(first + 10)];
+        Require(log.Skip(first).Take(10).Order().SequenceEqual(BandWrites), "ten bands written once, " + all);
+        Require(actual.SequenceEqual(expected), "the approved order and nothing else, " + all);
+
+        double preamp = SoundProfiles.Encode(from).PreampDb;
+        int writes = 0;
+        for (int i = 0; i < log.Length; i++)
+        {
+            if (!log[i].StartsWith('W')) continue;
+            double next = device.States[writes++].PreampDb;
+            if (next > preamp)
+            {
+                var earlier = log[..i];
+                int lastBand = Array.FindLastIndex(earlier, o => o.StartsWith("W9."));
+                Require(earlier.Count(o => o.StartsWith("W9.")) == 10 &&
+                    Readback[1..11].All(earlier[(lastBand + 1)..].Contains), "preamp raised before the bands were read back, " + all);
+            }
+            preamp = next;
+        }
     }
 
     private static async Task SuccessAsync(Curve from, Curve to, string preamp, string name)
@@ -53,15 +73,7 @@ internal static class QuickSwitchChecks
         device.Led = false;
         device.Battery = 40;
         var reading = await session.SubmitAsync(new SetCurve(sound, to), default);
-        var middle = Writing(device, name);
-        var other = middle.Select((op, i) => (op, i)).Where(x => !x.op.StartsWith("W9.")).ToArray();
-        Require(preamp switch
-        {
-            "none" => other.Length == 0,
-            "down" => other is [("W35", 0), ("R35", 1)],
-            "up" => other is [("W35", 10)],
-            _ => other is [("W35", 0), ("R35", 1), ("W35", 12)]
-        }, $"{name}: preamp traffic {string.Join(' ', middle)}");
+        Writing(device, from, preamp is "down" or "both", preamp is "up" or "both", name);
         Require(Holds(device, to), name + ": final state");
         foreach (var state in device.States)
             Require(PeakOracle.Peak(SoundProfiles.Decode(state)) <= Limit, name + ": a state exceeded the limit");

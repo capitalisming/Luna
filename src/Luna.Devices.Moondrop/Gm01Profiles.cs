@@ -91,6 +91,6 @@ public static class Gm01Profiles
     {
         if (string.IsNullOrEmpty(json) || json.Length > 32768) throw new DeviceException(Fault.Invalid);
         try { return Validate(JsonSerializer.Deserialize<Gm01Preset>(json, Options)); }
-        catch (JsonException) { throw new DeviceException(Fault.Invalid); }
+        catch (Exception e) when (e is JsonException or ArgumentException) { throw new DeviceException(Fault.Invalid); }
     }
 }

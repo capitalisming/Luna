@@ -1,6 +1,6 @@
 # Local distribution
 
-For Windows x64, run `./tools/Publish.ps1` with PowerShell 7 from the checkout. This builds a fresh portable folder, adds runtime notices and emits a ZIP under artifacts. Use a clean artifacts destination for each release. The .NET and Windows Desktop win-x64 runtime packs must be installed or restorable. No SDK, browser, runtime installer or Internet is required on the destination. Extract everything and open Luna.exe. The preview is unsigned. No autostart, driver, service or system registration is installed.
+For Windows x64, run `./tools/Publish.ps1` in PowerShell from a checkout without local changes. It fails if a Luna file contains a local path, and writes the SHA-256 next to the ZIP. This builds a fresh portable folder, adds runtime notices and emits a ZIP under artifacts. Use a clean artifacts destination for each release. The .NET and Windows Desktop win-x64 runtime packs must be installed or restorable. No SDK, browser, runtime installer or Internet is required on the destination. Extract everything and open Luna.exe. The preview is unsigned. No autostart, driver, service or system registration is installed.
 
 | Choice | Install, dependency and update tradeoffs |
 | --- | --- |

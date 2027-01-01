@@ -14,13 +14,13 @@ public static class WindowsAudio
     {
         try
         {
-            var target = HidInventory.Inspect(token)[0].Container;
+            var target = HidInventory.Container(token);
             var type = Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"), true)!;
             var enumerator = (Enumerator)Activator.CreateInstance(type)!;
             try
             {
                 var levels = new WindowsLevels(Find(enumerator, 0, target, token), Find(enumerator, 1, target, token));
-                if (HidInventory.Inspect(token)[0].Container != target) throw new DeviceException(Fault.Removed);
+                if (HidInventory.Container(token) != target) throw new DeviceException(Fault.Removed);
                 token.ThrowIfCancellationRequested();
                 return levels;
             }

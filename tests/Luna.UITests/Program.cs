@@ -26,6 +26,16 @@ internal sealed class TestHost : IDashboardHost
     public int Configurations { get; private set; }
     public event Action? Changed;
 
+    public bool CurveChanged { get; set; }
+    public int Verifications { get; private set; }
+    public Action? OnVerify, OnSubmit;
+    public Task VerifyCurveAsync()
+    {
+        Verifications++;
+        OnVerify?.Invoke();
+        return Task.CompletedTask;
+    }
+
     public void Publish(DeviceState next)
     {
         State = next;
@@ -42,6 +52,7 @@ internal sealed class TestHost : IDashboardHost
     public Task SubmitAsync(Change change)
     {
         Submitted.Add(change);
+        OnSubmit?.Invoke();
         return SubmitFailure == null ? Task.CompletedTask : Task.FromException(SubmitFailure);
     }
 
@@ -304,6 +315,8 @@ internal static class Program
             TabChecks.Run(window, Check);
             QuickPresetChecks.Run(window, Check);
             WiredChecks.Run(window, Check);
+            InstanceChecks.Run(Check);
+            CurveGuardChecks.Run(window, Check);
             Console.WriteLine($"All {passed} UI checks passed.");
             return 0;
         }

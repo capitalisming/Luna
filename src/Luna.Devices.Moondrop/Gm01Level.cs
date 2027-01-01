@@ -21,16 +21,23 @@ internal static class Gm01Level
     private static double Power(double db) => Pow(10, db / 10);
 
     /// <summary>Highest level of the whole response including the preamp, for any rate and shelf reading.</summary>
-    internal static double Peak(DspSnapshot curve)
+    internal static double Peak(DspSnapshot curve) => Peak(curve, null);
+
+    /// <summary>Highest level without a preamp for any mix of the bands of both curves.</summary>
+    internal static double MixedPeak(DspSnapshot curve, DspSnapshot other) => Peak(curve, other);
+
+    private static double Peak(DspSnapshot curve, DspSnapshot? other)
     {
-        bool shelves = curve.Bands.Any(b => b.TypeCode is 1 or 3 && b.GainDb != 0);
+        var bands = other == null ? curve.Bands : curve.Bands.AddRange(other.Bands);
+        bool shelves = bands.Any(b => b.TypeCode is 1 or 3 && b.GainDb != 0);
         double peak = double.NegativeInfinity;
         foreach (int rate in Rates)
             foreach (bool slope in shelves ? new[] { true, false } : [true])
             {
                 var eq = Gm01Profiles.Preview(curve, rate, slope);
-                foreach (double hz in Log.TakeWhile(hz => hz < rate / 2d).Concat(curve.Bands.Select(b => (double)b.Hertz)).Append(0).Append(rate / 2d))
-                    peak = Max(peak, eq.At(hz));
+                var mix = other == null ? null : Gm01Profiles.Preview(other, rate, slope);
+                foreach (double hz in Log.TakeWhile(hz => hz < rate / 2d).Concat(bands.Select(b => (double)b.Hertz)).Append(0).Append(rate / 2d))
+                    peak = Max(peak, mix == null ? eq.At(hz) : eq.Mixed(mix, hz));
             }
         return peak;
     }

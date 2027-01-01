@@ -32,7 +32,7 @@ internal sealed class Receiver : IReceiver
     public async Task<WindowsLevels?> AudioAsync(CancellationToken ct)
     {
         if (!OperatingSystem.IsWindows()) return null;
-        try { return await WindowsAudio.ReadAsync(ct).ConfigureAwait(false); }
+        try { return await WindowsAudio.ReadAsync(ct).WaitAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false); }
         catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException)) { return null; }
     }
 }
@@ -80,6 +80,34 @@ internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDevi
 
     public Task<Reading> ReadAsync(CancellationToken ct) => CaptureAsync(true, ct);
     public Task<Reading> CheckLinkAsync(CancellationToken ct) => CaptureAsync(false, ct);
+
+    public async Task<Reading> ReadCurveAsync(CancellationToken ct)
+    {
+        if (closed || confirmed is not { } before || last == null) throw new DeviceException(Fault.Invalid);
+        await VerifyAsync(ct);
+        Curve? curve;
+        try
+        {
+            curve = await port.UseAsync(async (io, id, token) =>
+            {
+                Bind(id);
+                var eq = await new Gm01Reader(io, token, null).DspAsync();
+                try { return SoundProfiles.Decode(eq); }
+                catch (DeviceException e) when (e.Fault is Fault.Unsupported or Fault.Invalid) { return null; }
+            }, ct).ConfigureAwait(false);
+        }
+        catch (DeviceException e) when (Unavailable(e.Fault))
+        {
+            confirmed = null;
+            return last = new(null, new(), Sound: new(null, null, null, null, null, null, before.Playback, before.Microphone), Issue: e.Fault);
+        }
+        await VerifyAsync(ct);
+        if (curve != before.Eq) last = last with { Sound = confirmed = before with { Eq = curve } };
+        return last;
+    }
+
+    private static bool Unavailable(Fault fault) => fault is Fault.Denied or Fault.LinkLost or Fault.Busy or
+        Fault.Unsupported or Fault.Timeout or Fault.Read or Fault.Wired;
 
     private enum Part { Battery, Firmware, Eq, Enc, Led, Prompts, Gain }
 
@@ -161,7 +189,7 @@ internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDevi
                 ? new(true, new(battery.HasValue ? Support.Supported : Support.Unknown), battery, Sound: sound == known ? known : sound)
                 : new(false, new(), Sound: levels);
         }
-        catch (DeviceException e) when (e.Fault is Fault.Denied or Fault.LinkLost or Fault.Busy or Fault.Unsupported or Fault.Timeout or Fault.Read or Fault.Wired)
+        catch (DeviceException e) when (Unavailable(e.Fault))
         {
             result = new(null, new(), Sound: levels, Issue: e.Fault);
         }
@@ -181,10 +209,8 @@ internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDevi
         {
             Bind(id);
             // Configuration checks the link, firmware and the expected preamp or setting on this same handle.
-            // It reports a DeviceException only before the first write, later failures become a result.
-            UpdateResult outcome;
-            try { outcome = await ConfigureAsync(io, token).ConfigureAwait(false); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new DeviceException(Fault.Uncertain); }
+            // It throws only before the first write, later failures become a result.
+            var outcome = await ConfigureAsync(io, token).ConfigureAwait(false);
             attempted = true;
             return outcome;
         }
@@ -204,10 +230,11 @@ internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDevi
             _ => throw new DeviceException(Fault.Unsupported)
         };
 
+        // From here on the old values are only a guess until the outcome is known.
+        confirmed = null;
         UpdateResult result;
         try { result = await port.UseAsync(WriteAsync, ct).ConfigureAwait(false); }
         catch (DeviceException) when (attempted) { throw new DeviceException(Fault.Uncertain); }
-        confirmed = null;
         if (result == UpdateResult.Restored) throw new DeviceException(Fault.Restored);
         if (result is not (UpdateResult.Applied or UpdateResult.Unchanged)) throw new DeviceException(Fault.Uncertain);
         try { await VerifyAsync(ct).ConfigureAwait(false); }

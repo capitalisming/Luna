@@ -40,6 +40,7 @@ internal static class DesktopHostChecks
             if (Gone) throw new DeviceException(Fault.Removed);
             return Snapshot();
         }
+        public Task<Reading> ReadCurveAsync(CancellationToken token) => Task.FromResult(Snapshot());
         public async Task<Reading> SubmitAsync(Change change, CancellationToken token)
         {
             Submits++;

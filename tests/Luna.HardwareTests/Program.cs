@@ -4,6 +4,8 @@ using Luna.Devices.Moondrop;
 
 if (args is ["--output-trial"] && OperatingSystem.IsWindows()) return await OutputTrial.RunAsync();
 if (args is ["--profile-trial"] && OperatingSystem.IsWindows()) return await ProfileTrial.RunAsync();
+if (args is ["--faults"]) { await FaultChecks.RunAsync(); return 0; }
+if (args is ["--curve"]) { await CurveChecks.RunAsync(); return 0; }
 if (args is ["--profile-tests"]) { await ConfigurationChecks.RunAsync(); return 0; }
 
 if (args is ["--controls"] && OperatingSystem.IsWindows())
@@ -65,7 +67,16 @@ if (args is ["--offline"] or ["--battery-once"])
 {
     ProtocolChecks.Run();
 
-    if (args[0] == "--offline") { await ConfigurationChecks.RunAsync(); await ReadChecks.RunAsync(); await BandTrial.TestAsync(); AudioChecks.Run(); await LiveSessionChecks.RunAsync(); await PreampChecks.RunAsync(); await QuickSwitchChecks.RunAsync(); return 0; }
+    if (args[0] == "--offline")
+    {
+        // These run beside the older checks and end before the pacing check, which needs a quiet process.
+        var faults = Task.Run(FaultChecks.RunAsync);
+        var curves = Task.Run(CurveChecks.RunAsync);
+        await ConfigurationChecks.RunAsync(); await ReadChecks.RunAsync(); await BandTrial.TestAsync(); AudioChecks.Run(); await LiveSessionChecks.RunAsync(); await PreampChecks.RunAsync();
+        await Task.WhenAll(faults, curves);
+        await QuickSwitchChecks.RunAsync(); await UnsupportedDeviceChecks.RunAsync();
+        return 0;
+    }
     if (!OperatingSystem.IsWindows()) return 77;
     try
     {

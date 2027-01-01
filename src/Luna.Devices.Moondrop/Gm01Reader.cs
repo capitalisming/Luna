@@ -16,8 +16,11 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private bool queried;
+    /// <summary>For the readback after a failed write: replies to queries that timed out can still arrive first.</summary>
+    internal bool SkipLate { get; init; }
 
     [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
     private static extern bool HidD_FlushQueue(SafeFileHandle handle);
 
     internal static byte[] Request(QueryKind kind, int index = 0)
@@ -61,9 +64,14 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
         var data = new byte[64];
         token.ThrowIfCancellationRequested();
         await stream.WriteAsync(request, token).ConfigureAwait(false);
-        int length = await stream.ReadAsync(data, token).ConfigureAwait(false);
-        token.ThrowIfCancellationRequested();
-        if (length != 64) throw new DeviceException(Fault.Read);
+        for (int stale = 0; ; stale++)
+        {
+            int length = await stream.ReadAsync(data, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (length != 64) throw new DeviceException(Fault.Read);
+            if (!SkipLate || stale == 2 || data[0] != 0x4B || data[1] != 0x80 ||
+                (data[2] == (byte)kind && (kind != QueryKind.Band || data[5] == index))) break;
+        }
         trace?.Invoke($"Reply matched command={data[2] == (byte)kind}, declared length={data[3]}");
         Check(data, kind, index);
         return data;
@@ -85,7 +93,7 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
 
     internal async Task<bool> LinkedAsync() => (await ReadAsync(QueryKind.Link).ConfigureAwait(false))[4] == 1;
 
-    private async Task RequireLinkAsync()
+    internal async Task RequireLinkAsync()
     {
         if (!await LinkedAsync().ConfigureAwait(false)) throw new DeviceException(Fault.LinkLost);
     }
@@ -107,15 +115,21 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
 
     internal async Task<double> PreampAsync() => Fixed(await ReadAsync(QueryKind.Preamp).ConfigureAwait(false), 4);
 
-    internal async Task<DspSnapshot> DspAsync()
+    internal async Task<ImmutableArray<HardwareBand>> BandsAsync()
     {
         await RequireLinkAsync().ConfigureAwait(false);
         var bands = ImmutableArray.CreateBuilder<HardwareBand>(10);
         for (int i = 0; i < 10; i++)
             bands.Add(await SingleBandAsync(i).ConfigureAwait(false));
+        return bands.MoveToImmutable();
+    }
+
+    internal async Task<DspSnapshot> DspAsync()
+    {
+        var bands = await BandsAsync().ConfigureAwait(false);
         double preamp = await PreampAsync().ConfigureAwait(false);
         await RequireLinkAsync().ConfigureAwait(false);
-        return new(bands.MoveToImmutable(), preamp);
+        return new(bands, preamp);
     }
 
     internal async Task<string> FirmwareAsync()
@@ -163,7 +177,7 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
             try
             {
                 var all = await Task.Run(() => HidInventory.Inspect(ct), ct).ConfigureAwait(false);
-                var selected = all[BatteryProbe.Select(all.Select(c => c.Descriptor).ToArray())];
+                var selected = all[BatteryProbe.Select(all.Select(c => c.Descriptor).ToArray(), all.Select(c => c.Parent).ToArray())];
                 ct.ThrowIfCancellationRequested();
                 using var handle = selected.TryOpen(0xc0000000, 3, true, out int error);
                 trace?.Invoke($"{selected.Number} shared duplex Win32={error}");
@@ -176,9 +190,8 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
                     trace?.Invoke($"Flush Win32={code}");
                     throw new DeviceException(Fault.Read);
                 }
-                var result = await operation(io, selected.Container, ct).ConfigureAwait(false);
-                ct.ThrowIfCancellationRequested();
-                return result;
+                // The outcome of a write counts even if the deadline has just passed.
+                return await operation(io, selected.Container, ct).ConfigureAwait(false);
             }
             finally { session.Release(); }
         }

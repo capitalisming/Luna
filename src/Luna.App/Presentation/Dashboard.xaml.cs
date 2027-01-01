@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -81,7 +82,14 @@ public partial class Dashboard : UserControl
     public void RefreshTrayPanel() => Render();
 
     private bool choosing;
-    private void ToneOpened(object? sender, EventArgs e) => choosing = true;
+    private async void ToneOpened(object? sender, EventArgs e)
+    {
+        choosing = true;
+        // Not through RunAsync, which would clear a notice about an earlier failure.
+        try { await host.VerifyCurveAsync(); }
+        catch (Exception error) when (error is not OutOfMemoryException) { failure = "Failure"; }
+        Render();
+    }
     // Enter closes the list first and changes the selection right after, within the same input event.
     private void ToneClosed(object? sender, EventArgs e) => Dispatcher.InvokeAsync(
         () => choosing = ToneBox.IsDropDownOpen, System.Windows.Threading.DispatcherPriority.Input);
@@ -91,7 +99,7 @@ public partial class Dashboard : UserControl
         if (syncingTone || updating) return;
         // A choice from the open list applies at once. The wheel or arrow keys on the closed box only stage a draft.
         Editor.SelectPreset(ToneBox.SelectedIndex);
-        if (choosing) Editor.ApplyPreset();
+        if (choosing && !host.CurveChanged) Editor.ApplyPreset();
     }
 
     private void SyncTone()
@@ -156,8 +164,8 @@ public partial class Dashboard : UserControl
             Choices.SelectedIndex = (int)host.Scenario;
             Logging.IsChecked = settings.Diagnostics;
             TrayOption.IsChecked = settings.CloseToTray;
-            Notice.Visibility = Show(failure != null || host.StorageError);
-            Notice.Text = T(host.StorageError ? "Storage" : failure ?? "Failure");
+            Notice.Text = string.Join("\n", Notices());
+            Notice.Visibility = Show(Notice.Text.Length > 0);
 
             bool sim = host.IsSimulator;
             var sound = Live;
@@ -231,6 +239,13 @@ public partial class Dashboard : UserControl
             }
         }
         finally { updating = false; }
+    }
+
+    private IEnumerable<string> Notices()
+    {
+        if (host.StorageError) yield return T("Storage");
+        if (host.CurveChanged) yield return T("CurveChanged");
+        if (failure != null) yield return T(failure);
     }
 
     private void RenderSound(Sound? sound, Sound? endpoints, string message)
@@ -392,7 +407,23 @@ public partial class Dashboard : UserControl
         }
         applying = true;
         Render();
-        try { await RunAsync(() => host.SubmitAsync(create(sound))); }
+        bool interrupted = false;
+        try
+        {
+            await RunAsync(async () =>
+            {
+                var change = create(sound);
+                try { await host.SubmitAsync(change); }
+                catch (DeviceException e) when (e.Fault == Fault.Changed && change is SetCurve wanted)
+                {
+                    // Show the curve found in the headset first, then offer the wanted one as a draft.
+                    Render();
+                    Editor.Stage(wanted.Value);
+                }
+                catch (DeviceException e) when (e.Fault is Fault.Restored or Fault.Uncertain) { interrupted = true; }
+            });
+            if (interrupted) failure = "Interrupted";
+        }
         finally
         {
             applying = false;

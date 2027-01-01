@@ -47,15 +47,15 @@ internal sealed record Layout(ushort Page, ushort Usage, ushort Revision, string
         return new(caps[1], caps[0], revision, Reports(0), Reports(1), Reports(2));
     }
 
-    [DllImport("hid.dll")] private static extern bool HidD_GetAttributes(SafeFileHandle file, [In, Out] int[] attributes);
-    [DllImport("hid.dll")] private static extern bool HidD_GetPreparsedData(SafeFileHandle file, out nint data);
-    [DllImport("hid.dll")] private static extern bool HidD_FreePreparsedData(nint data);
+    [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] private static extern bool HidD_GetAttributes(SafeFileHandle file, [In, Out] int[] attributes);
+    [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] private static extern bool HidD_GetPreparsedData(SafeFileHandle file, out nint data);
+    [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] private static extern bool HidD_FreePreparsedData(nint data);
     [DllImport("hid.dll")] private static extern int HidP_GetCaps(nint data, [Out] ushort[] caps);
     [DllImport("hid.dll")] private static extern int HidP_GetValueCaps(int type, [Out] byte[] caps, ref ushort count, nint data);
     [DllImport("hid.dll")] private static extern int HidP_GetButtonCaps(int type, [Out] byte[] caps, ref ushort count, nint data);
 }
 
-internal sealed class CollectionInfo(string path, Guid container, Layout layout)
+internal sealed class CollectionInfo(string path, Guid container, Layout layout, uint parent)
 {
     internal string Number
     {
@@ -75,6 +75,7 @@ internal sealed class CollectionInfo(string path, Guid container, Layout layout)
     }
 
     internal Guid Container => container;
+    internal uint Parent => parent;
     internal Layout Descriptor => layout;
     internal SafeFileHandle OpenExclusive() => File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite,
         FileShare.None, FileOptions.Asynchronous);
@@ -86,13 +87,21 @@ internal static partial class HidInventory
     {
         var result = new List<CollectionInfo>();
         var scan = Scan(token, result);
-        if (scan.Count != 1 || result.Count != scan.Single().Value ||
-            result.Select(c => c.Container).Distinct().Count() != 1)
-            throw new DeviceException(scan.Count == 0 ? Fault.Removed : Fault.Multiple);
+        if (scan.Count == 0) throw new DeviceException(Fault.Removed);
+        if (result.GroupBy(c => c.Parent).Any(g => g.Select(c => c.Container).Distinct().Count() != 1))
+            throw new DeviceException(Fault.Multiple);
         return result;
     }
 
-    private static CollectionInfo Describe(InfoSet set, ref DeviceInfo info, in Guid hid)
+    /// <summary>The Windows device that owns the audio endpoints: the receiver, or the headset on a cable.</summary>
+    internal static Guid Container(CancellationToken token)
+    {
+        var all = Inspect(token);
+        var kept = MoondropBackend.Receivers(all.CountBy(c => c.Parent)).ToArray();
+        return kept.Length == 1 ? all.First(c => c.Parent == kept[0].Key).Container : throw new DeviceException(Fault.Multiple);
+    }
+
+    private static CollectionInfo Describe(InfoSet set, ref DeviceInfo info, in Guid hid, uint parent)
     {
         var key = new PropertyKey(new Guid("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), 2);
         var guid = new byte[16];
@@ -111,10 +120,10 @@ internal static partial class HidInventory
         if (handle.IsInvalid)
         {
             var error = Marshal.GetLastPInvokeError();
-            if (error == 5) return new(path, new Guid(guid), RawInventory.Lookup(path));
+            if (error == 5) return new(path, new Guid(guid), RawInventory.Lookup(path), parent);
             throw LastError(error);
         }
-        return new(path, new Guid(guid), Layout.Inspect(handle));
+        return new(path, new Guid(guid), Layout.Inspect(handle), parent);
     }
 
     [DllImport("setupapi.dll", SetLastError = true)]

@@ -1,28 +1,45 @@
-#requires -Version 7.0
+#requires -Version 5.1
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
-    $dest = Join-Path $PWD "artifacts/portable-$([Guid]::NewGuid().ToString('N'))"
+    # Only committed files may reach the archive.
+    if (git status --porcelain) { throw 'Commit or remove local changes before packaging.' }
+    $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+    $zip = Join-Path $PWD "artifacts/Luna-$version-win-x64.zip"
+    if (Test-Path $zip) { throw 'Move the previous archive before packaging again.' }
+    # One top folder, so that extracting into Downloads does not mix Luna with other files.
+    $root = Join-Path $PWD "artifacts/portable-$([Guid]::NewGuid().ToString('N'))"
+    $dest = Join-Path $root 'Luna'
     dotnet publish src/Luna.App -c Release -r win-x64 --self-contained true -o $dest --disable-build-servers -m:1 -p:DebugType=None -p:DebugSymbols=false
-    if ($LASTEXITCODE -ne 0) { throw "publish failed" }
-    $cache = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { "$HOME/.nuget/packages" }
-    $deps = Get-Content "$dest/Luna.deps.json" -Raw | ConvertFrom-Json -AsHashtable
-    foreach ($pack in 'Microsoft.NETCore.App.Runtime.win-x64','Microsoft.WindowsDesktop.App.Runtime.win-x64') {
-        $entry = $deps.libraries.Keys | Where-Object { $_ -like "*$pack/*" } | Select-Object -First 1
-        if (!$entry) { throw "Missing $pack version" }
-        $version = $entry.Split('/')[-1]
-        $notices = Get-ChildItem "$cache/$pack/$version/" -File | Where-Object Name -Match '^(LICENSE|THIRD-PARTY-NOTICES)'
-        if (!$notices) { throw "No license for $pack" }
-        foreach ($notice in $notices) {
-            Copy-Item $notice.FullName "$dest/$pack-$($notice.Name)"
+    if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
+    foreach ($file in Get-ChildItem $dest -Filter 'Luna*' -File) {
+        $bytes = [IO.File]::ReadAllBytes($file.FullName)
+        foreach ($text in [Text.Encoding]::UTF8.GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1)) {
+            foreach ($path in $PWD.Path, $HOME) {
+                if ($text.IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$($file.Name) contains a local path" }
+            }
         }
     }
+    $cache = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { "$HOME/.nuget/packages" }
+    $libraries = (Get-Content "$dest/Luna.deps.json" -Raw | ConvertFrom-Json).libraries.PSObject.Properties.Name
+    foreach ($pack in 'Microsoft.NETCore.App.Runtime.win-x64', 'Microsoft.WindowsDesktop.App.Runtime.win-x64') {
+        $entry = $libraries | Where-Object { $_ -like "*$pack/*" } | Select-Object -First 1
+        if (!$entry) { throw "Missing $pack version" }
+        $runtime = $entry.Split('/')[-1]
+        $notices = Get-ChildItem "$cache/$pack/$runtime/" -File | Where-Object Name -Match '^(LICENSE|THIRD-PARTY-NOTICES)'
+        if (!$notices) { throw "No license for $pack" }
+        foreach ($notice in $notices) { Copy-Item $notice.FullName "$dest/$pack-$($notice.Name)" }
+    }
     Copy-Item README.md $dest
-    Copy-Item docs $dest -Recurse
-    $zip = Join-Path $PWD 'artifacts/Luna-0.2.0-win-x64.zip'
-    if (Test-Path $zip) { throw "Move the previous archive before packaging again." }
-    [IO.Compression.ZipFile]::CreateFromDirectory($dest, $zip)
-    Get-FileHash $zip -Algorithm SHA256
-    Write-Output $dest
+    foreach ($doc in git ls-files docs) {
+        $target = Join-Path $dest $doc
+        New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+        Copy-Item $doc $target
+    }
+    [IO.Compression.ZipFile]::CreateFromDirectory($root, $zip)
+    $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText("$zip.sha256", "$hash  $(Split-Path $zip -Leaf)`n")
+    Write-Output "$hash  $zip"
 }
 finally { Pop-Location }

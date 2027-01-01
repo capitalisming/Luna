@@ -67,9 +67,9 @@ public partial class BandEditor : UserControl
         // A missing or equal readback keeps the unsaved draft. Only a different curve replaces it.
         curve ??= source;
         if (curve == null) return;
-        bool replaced = source == null || !Same(source, curve);
+        bool replaced = source == null || source != curve;
         if (!replaced && !translated) return;
-        if (replaced && source != null && Same(ToCurve(), curve))
+        if (replaced && source != null && ToCurve() == curve)
         {
             // The device confirmed this draft. Undo can still bring back the previous curve.
             Attach(curve);
@@ -91,8 +91,6 @@ public partial class BandEditor : UserControl
         }
         finally { loading = false; }
     }
-
-    private static bool Same(Curve a, Curve b) => a.Preamp == b.Preamp && a.Bands.SequenceEqual(b.Bands);
 
     private void Forget()
     {
@@ -197,7 +195,7 @@ public partial class BandEditor : UserControl
             if (drag == null) Plot.Preamp = draft.Preamp;
             Preamp.Text = draft.Preamp.ToString("0.0##", culture);
             AutoPreamp.IsChecked = auto;
-            bool dirty = !Same(draft, source);
+            bool dirty = draft != source;
             bool safe = PreviewResponse.Fits(draft);
             int louder = dirty ? PreviewResponse.LouderBy(draft, source) : 0;
             Louder.Text = string.Format(culture, (string)FindResource("Louder"), louder);

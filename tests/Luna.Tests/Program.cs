@@ -225,6 +225,8 @@ try
     Check((await new LocalStore(languages.FullName).LoadAsync("ru")).Data.Settings.Language == "ru", "unknown language falls back");
 }
 finally { languages.Delete(true); }
+await DamagedSettingsChecks.RunAsync(Check);
+await CurveControllerChecks.RunAsync(Check);
 Console.WriteLine($"All {passed} checks passed.");
 
 sealed class Probe : IDeviceBackend, IDeviceSession
@@ -266,7 +268,10 @@ sealed class SoundProbe : ISoundBackend, ISoundSession
     public required Sound Current;
     public Exception? Failure;
     public TaskCompletionSource? Gate;
-    public int Opens, Reads, Checks, Submits;
+    public int Opens, Reads, Checks, Submits, Curves;
+    public TaskCompletionSource? CurveGate;
+    public Reading? CurveResult;
+    public Fault OnCancel; // How a cancelled write ends.
     private Reading Now => new(true, new(Support.Supported), 83, Sound: Current);
     public Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token) =>
         Task.FromResult<IReadOnlyList<DeviceIdentity>>([new(1, 1, "test", "test", "model", "sound", Transport.UsbHid, 4)]);
@@ -277,10 +282,17 @@ sealed class SoundProbe : ISoundBackend, ISoundSession
     }
     public Task<Reading> ReadAsync(CancellationToken token) { Reads++; return Task.FromResult(Now); }
     public Task<Reading> CheckLinkAsync(CancellationToken token) { Checks++; return Task.FromResult(Now); }
+    public async Task<Reading> ReadCurveAsync(CancellationToken token)
+    {
+        Curves++;
+        if (CurveGate != null) await CurveGate.Task.WaitAsync(token);
+        return CurveResult ?? Now;
+    }
     public async Task<Reading> SubmitAsync(Change change, CancellationToken token)
     {
         Submits++;
-        if (Gate != null) await Gate.Task.WaitAsync(token);
+        try { if (Gate != null) await Gate.Task.WaitAsync(token); }
+        catch (OperationCanceledException) when (OnCancel != Fault.None) { throw new DeviceException(OnCancel); }
         if (Failure != null) throw Failure;
         return Now;
     }

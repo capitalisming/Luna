@@ -6,17 +6,21 @@ Since 0.2.0 the desktop uses `LiveBackend`. On launch, refresh, resume and USB c
 sends the allowlisted queries as HID output reports: link, battery, firmware, EQ, ENC,
 indicator, prompts and gain. While connected it repeats the link and battery queries every
 8 seconds, or every 25 seconds when the window is hidden, plus one setting that could not be
-read before. Settings changed by another program appear after a manual refresh. It never changes system audio.
+read before. Other settings changed by another program appear after a manual refresh. It never changes system audio.
 
 A write needs an explicit user action, firmware 1.5.3 and a confirmed snapshot of the same
-receiver. ENC, indicator, prompts and gain are re-read first and must be unchanged. For the EQ only
-the preamp is, because reading the ten bands takes over a second. Luna replaces all of them instead,
-so a band that another program changed after the last read is overwritten, and a restore returns the
-last curve Luna confirmed. A preamp changed elsewhere stops the write.
+receiver. ENC, indicator, prompts and gain are re-read first and must be unchanged. The EQ is
+read again when the preset list opens, and before a write if the last reading is older than 5 seconds,
+which can add 1 to 2 seconds. If another program changed it, nothing is written: Luna says so and
+replaces that curve only after Apply. The headset has no lock, so a change made within those 5 seconds
+is caught only if it touches the preamp. Otherwise all ten bands are overwritten.
 A lowered preamp is read back before any band is written. EQ writes also need enough preamp headroom: the peak of the whole response
-may not exceed 0 dB at 44.1, 48 or 96 kHz, with a shelf's Q read either as slope or as Q. Bands
-change one at a time, so the preamp drops first when a state in between would exceed that.
-Every write is read back and
+may not exceed 0 dB at 44.1, 48 or 96 kHz, with a shelf's Q read either as slope or as Q. The headset
+can lose a frame without telling, so while bands change the preamp stays low enough for any mix of old
+and new ones. It rises only after all ten were read back, about a second later, and stays low if the
+outcome is uncertain.
+The readback after a restore skips late replies to earlier queries. If sleep or sign-out interrupts a write, Luna first
+finishes or rolls back, for up to 10 seconds, and reports an incomplete result. Every write is read back and
 rolled back on a mismatch. Nothing is retried, replayed on reconnect or saved to flash.
 
 Desktop trial on 2026-12-31, one GM01 Pro, firmware 1.5.3, with the owner's consent for each
@@ -37,6 +41,9 @@ One full read each with 60, 30, 15, 5 and 0 ms between sequential queries matche
 Luna waits 15 ms. At 25 ms the eleven frames took about 0.35 s. The final code then switched Games and flat four times:
 the last frame left after 0.57 to 0.75 s and the readback finished after 2.0 to 2.2 s. After the restart the headset still held the preset's
 band frequencies although Luna sends no save command, so the EQ survived a power cycle once.
+
+Use one Windows user session at a time. With fast user switching two copies of Luna can run in two
+sessions, and nothing serializes their queries.
 
 `MoondropBackend` stays passive: PnP metadata only, `ApplyAsync` rejects all settings.
 `--simulator` never opens the hardware backend.
