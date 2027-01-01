@@ -47,6 +47,8 @@ internal sealed class DesktopHost : IDashboardHost
         UpdateAppearance();
     }
 
+    public event Action? AppearanceChanged;
+
     public void UpdateAppearance()
     {
         log.Verbose = Settings.Diagnostics;
@@ -62,6 +64,7 @@ internal sealed class DesktopHost : IDashboardHost
             _ => ThemeMode.System
         };
 #pragma warning restore WPF0001
+        AppearanceChanged?.Invoke();
         Notify();
     }
 
@@ -201,4 +204,3 @@ internal sealed class DesktopHost : IDashboardHost
         await log.DisposeAsync();
     }
 }
-
