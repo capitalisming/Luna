@@ -83,6 +83,12 @@ The operator approved exactly one temporary cut with rollback. Full flat profile
 
 The trial restores on the original open handle in a finally block with its own deadline. A disconnected receiver, closed process or power loss can interrupt rollback. Never reacquire a different device to restore. If restoration is uncertain, stop playback, read settings again and compare against the original. Do not replay writes automatically. The interactive trial is separate from the host API, which intentionally retains a user-requested setting upon success. Any post-write error leaves state uncertain until another read.
 
+### Physical reconnect check (one successful cycle)
+
+The operator ran --reconnect on the reference GM01 Pro. Before removal the controller reported Connected, no fault, fresh data and 90% battery. With the dongle unplugged the same controller entered Disconnected and cleared the confirmed reading. After reinsertion, USB detection and a fixed ten-second wait, the controller again reported Connected, no fault, fresh data and 90% battery. All ten bands and preamp matched the pre-removal snapshot exactly.
+
+This read-only check used an explicit refresh in the test harness. The wait is not a measurement of recovery latency. Automatic UI recovery, repeated cycles and persistence of a modified EQ remain unverified.
+
 ### Verification and limitations
 
 Offline tests exercise malformed headers, ID, lengths, invalid percentages, index mismatch, link loss, cancellation, quantization, unchanged and stale profiles, wrong firmware, a failed verification followed by rollback and readback after explicit changes. Neither simulated tests nor a successful build establish physical compatibility. No overnight test, multiple-dongle test, sleep/resume, acoustic measurement, disabled-link control or flash endurance test was conducted.
