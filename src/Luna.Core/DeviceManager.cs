@@ -40,8 +40,8 @@ public sealed class ManagedDevice
         catch (ObjectDisposedException) { return Task.CompletedTask; }
     }
 
-    /// <summary>The change has to name the connection it was made for.</summary>
-    public Task SubmitAsync(Change change) => change.Target == null
+    /// <summary>The change has to name the connection it was made for, and a curve has to fit the model.</summary>
+    public Task SubmitAsync(Change change) => change.Target == null || change is SetCurve curve && Model.Equalizer?.Fits(curve.Value) != true
         ? Task.FromException(new DeviceException(Fault.Invalid)) : Present(() => controller.SubmitAsync(change));
 
     public Task ApplyAsync(SetDemoLevel command) => Present(() => controller.ApplyAsync(command));

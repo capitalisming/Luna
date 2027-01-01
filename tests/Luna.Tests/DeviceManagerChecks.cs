@@ -17,10 +17,12 @@ internal static class DeviceManagerChecks
         public Fault Failure;
         public TaskCompletionSource? ReadGate, SubmitGate;
         public readonly TaskCompletionSource Submitted = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public bool IgnoresCancellation;
+        public bool IgnoresCancellation, Nonsense;
         public int Opens, Open, Reads;
         public readonly List<Change> Changes = [];
     }
+
+    private static readonly Curve Flat = new([.. Enumerable.Range(1, 10).Select(i => new Filter(Shape.Peak, i * 1000, 1, 0))], 0);
 
     private sealed class Hub(params Unit[] units) : ISoundBackend
     {
@@ -64,6 +66,7 @@ internal static class DeviceManagerChecks
             lock (unit.Changes) unit.Changes.Add(change);
             unit.Submitted.TrySetResult();
             if (unit.SubmitGate != null) await unit.SubmitGate.Task.WaitAsync(unit.IgnoresCancellation ? default : token);
+            if (unit.Nonsense) return Now() with { BatteryPercent = 120 };
             if (change is SetEnc enc) unit.Sound = unit.Sound with { Enc = enc.Value };
             return Now();
         }
@@ -186,7 +189,8 @@ internal static class DeviceManagerChecks
             await write;
             Require(first.State.Error == Fault.Removed && ReferenceEquals(manager.State, before) && b.Changes.Count == 0, first.State.ToString());
             await manager.RefreshAsync(false);
-            Require(manager.Devices.Single().InstanceId == "b" && a.Open == 0, "not released");
+            Require(manager.Devices.Single().InstanceId == "b", "still listed");
+            await Until(() => a.Open == 0, "released");
             await Refused(first.SubmitAsync(new SetEnc(a.Sound, false) { Target = new("a", new(1)) }), Fault.Removed, "write after removal");
             await first.CheckAsync();
         });
@@ -202,6 +206,34 @@ internal static class DeviceManagerChecks
             Require(a.Changes.Count == 0, "sent");
         });
 
+        await Case("a curve outside the limits of the model is never sent", async () =>
+        {
+            var a = new Unit("a") { Sound = NewSound() with { Eq = Flat } };
+            var limits = EqualizerLimits.TenBand with { MaxGain = 6 };
+            await using var manager = new DeviceManager(new([new(Model("model") with { Equalizer = limits }, new Hub(a))]));
+            await manager.RefreshAsync();
+            SetCurve Curve(Curve value) => new(manager.State.Confirmed!.Sound!, value) { Target = manager.State.Target };
+            Curve Gain(double gain) => Flat with { Bands = Flat.Bands.SetItem(3, Flat.Bands[3] with { Gain = gain }) };
+            foreach (var bad in new[] { Gain(6.5), Gain(double.NaN), Flat with { Preamp = 1 }, Flat with { Bands = Flat.Bands.RemoveAt(0) }, Flat with { Bands = default } })
+                await Refused(manager.Active!.SubmitAsync(Curve(bad)), Fault.Invalid, "curve");
+            Require(a.Changes.Count == 0, "sent");
+            await manager.Active!.SubmitAsync(Curve(Gain(6)));
+            Require(a.Changes.Count == 1, "a fitting curve was refused");
+        });
+        await Case("a model without an equalizer accepts no curve", async () =>
+        {
+            var a = new Unit("a");
+            await using var manager = await StartAsync(new(a));
+            await Refused(manager.Active!.SubmitAsync(new SetCurve(a.Sound, Flat) { Target = manager.State.Target }), Fault.Invalid, "curve");
+            Require(a.Changes.Count == 0, "sent");
+        });
+        await Case("a malformed answer after a write is an unknown outcome", async () =>
+        {
+            var a = new Unit("a") { Nonsense = true };
+            await using var manager = await StartAsync(new(a));
+            await manager.Active!.SubmitAsync(Enc(manager.Active));
+            Require(manager.State.Error == Fault.Uncertain, "shown as " + manager.State.Error);
+        });
         await Case("a slow device does not hold up the others", async () =>
         {
             Unit a = new("a"), b = new("b") { ReadGate = new() };
@@ -277,7 +309,8 @@ internal static class DeviceManagerChecks
             await using var manager = await StartAsync(new(a, moved));
             (a.Attached, moved.Attached) = (false, true);
             await manager.RefreshAsync();
-            Require(manager.Active?.InstanceId == "z" && Connected(manager.Active) && a.Open == 0, "not followed");
+            Require(manager.Active?.InstanceId == "z" && Connected(manager.Active), "not followed");
+            await Until(() => a.Open == 0, "the old session is released");
         });
         await Case("all devices removed", async () =>
         {
@@ -285,7 +318,8 @@ internal static class DeviceManagerChecks
             await using var manager = await StartAsync(new(a, b));
             a.Attached = b.Attached = false;
             await manager.RefreshAsync();
-            Require(manager is { Active: null, Devices.Length: 0, State.Status: Connection.Disconnected } && a.Open == 0 && b.Open == 0, "left over");
+            Require(manager is { Active: null, Devices.Length: 0, State.Status: Connection.Disconnected }, "left over");
+            await Until(() => a.Open == 0 && b.Open == 0, "sessions are released");
         });
         await Case("the chosen unit is found again by its key, an unknown key changes nothing", async () =>
         {

@@ -73,6 +73,7 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
     {
         var entered = false;
         var superseded = false;
+        var answered = false;
         var final = initial;
         try
         {
@@ -115,6 +116,7 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
                 : initial.Pending is { } command
                 ? await session!.ApplyAsync(command, ticket.Token).ConfigureAwait(false)
                 : await session!.ReadAsync(ticket.Token).ConfigureAwait(false);
+            answered = true;
             ticket.Token.ThrowIfCancellationRequested();
             Validate(reading);
             if (initial.Pending != null && reading.DemoLevel != initial.Pending.Value)
@@ -129,8 +131,9 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
         {
             var error = FaultOf(ex, job == Job.Write ? Fault.Write : Fault.Read);
             // The session reports the listed faults only when nothing was written or a rollback is confirmed.
-            if (job == Job.Submit && error is not (Fault.Restored or Fault.Invalid or Fault.Unsupported or Fault.Busy
-                or Fault.LinkLost or Fault.Denied or Fault.Removed or Fault.Wired or Fault.Multiple))
+            // Once it has answered, the change was made.
+            if (job == Job.Submit && (answered || error is not (Fault.Restored or Fault.Invalid or Fault.Unsupported or Fault.Busy
+                or Fault.LinkLost or Fault.Denied or Fault.Removed or Fault.Wired or Fault.Multiple)))
                 error = Fault.Uncertain;
             if (ex is not (DeviceException or OperationCanceledException or IOException or UnauthorizedAccessException))
                 Unexpected?.Invoke(ex.GetType().Name);

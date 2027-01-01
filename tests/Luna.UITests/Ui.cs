@@ -43,7 +43,7 @@ internal sealed class Ui
     }
     public static DeviceCapabilities Writable { get; } = Can(Headset(Make()));
     public static DeviceRegistry Registry(IDeviceBackend backend, string model = "model") =>
-        new([new(new(model, "test", "test", DeviceKind.Headset), backend)]);
+        new([new(new(model, "test", "test", DeviceKind.Headset, EqualizerLimits.TenBand), backend)]);
 
     public readonly TestHost Host = new();
     public readonly Dashboard View;
