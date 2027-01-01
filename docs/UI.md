@@ -71,9 +71,9 @@ Use a fresh working directory for each smoke run. RenderTargetBitmap excludes
 DWM materials. Check the actual desktop window to assess the glass.
 
 Reviewed both themes at 150% desktop scaling (1590 × 930 physical pixels),
-plus compact 640 × 470 WPF layout, English and Russian. Compared with the supplied
-reference and corrected dropdown overlap, tooltip obstruction, background contrast
-and narrow toolbar spacing. Multi-monitor transitions, screen reader narration,
+plus compact 640 × 470 WPF layout, English and Russian. For 0.3.0 all pages were rendered offscreen in
+three languages, both themes and at 100, 125, 150 and 200 %. LayoutChecks looks for clipped or
+overlapping controls. Multi-monitor transitions, screen reader narration,
 real high contrast and hardware response remain unverified.
 
 Dashboard.CreateTrayPanel(open, exit) returns the tray panel and TrayPopup shows it.

@@ -10,7 +10,7 @@ Build Luna.sln in Release first. Tests are executable projects with nonzero fail
 | Offscreen WPF controls, interactive desktop | dotnet run --project tests/Luna.UITests -c Release --no-build | 583 checks passed |
 | Simulator shell | Luna.exe --smoke --simulator | Connected, level readback, local profile, detach, reconnect, theme and language switch |
 | Absence | Luna.exe --smoke --simulator --absent | Disconnected, no battery |
-| Live shell, queries the headset | Luna.exe --smoke | Not run for 0.2.0 |
+| Live shell, queries the headset | Luna.exe --smoke | Not run for 0.3.0 |
 | Opt-in PnP test | dotnet run --project tests/Luna.HardwareTests -c Release --no-build -- --inventory | One matching interface and four collections. Exit 77 means skipped |
 
 Run the last two only in a coordinated hardware test window. Normal CI sends no reports and runs software checks only. The desktop metadata check detects direct API references. It does not prove backend internals safe. No real command tests are enabled. See HARDWARE_SAFETY.md.

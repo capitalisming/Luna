@@ -26,7 +26,7 @@ dotnet run --project tests/Luna.HardwareTests -c Release --no-build -- --offline
 dotnet run --project tests/Luna.UITests -c Release --no-build
 ```
 
-None of these sends anything to a headset. The UI tests need an interactive desktop session. [CI](.github/workflows/windows.yml) runs the same four and then builds the portable package with `tools/Publish.ps1`, which needs PowerShell 7.
+None of these sends anything to a headset. The UI tests need an interactive desktop session. [CI](.github/workflows/windows.yml) runs the same four and then builds the portable package with `tools/Publish.ps1`.
 
 ## Simulator
 
@@ -37,8 +37,6 @@ dotnet run --project src/Luna.App -c Release --no-build -- --simulator
 The simulator shows synthetic data and never opens the hardware backend. Exit any running Luna from its tray icon first. Otherwise this command only brings the open window forward.
 
 Use the simulator for UI work. Check every language and both the light and dark theme.
-
-The build and test commands above were run on 2026-12-31 and passed. The simulator was checked that day through the `--smoke --simulator` probe described in [docs/TESTING.md](docs/TESTING.md). The interactive command and `tools/Publish.ps1` were not run.
 
 ## Code style
 

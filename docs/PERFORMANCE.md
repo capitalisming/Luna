@@ -1,5 +1,23 @@
 # Short Release measurements
 
+## 0.3.0 against 0.2.0
+
+Same machine as below, simulator, warm cache, three alternating runs each on 2026-12-31. Medians:
+
+| Metric | 0.2.0 | 0.3.0 |
+| --- | ---: | ---: |
+| Process start to ready, ms | 611.8 | 621.9 |
+| Visible private bytes, MiB | 87.27 | 86.92 |
+| Tray private bytes, MiB | 86.80 | 86.44 |
+| Visible and tray CPU, % | 0.00 | 0.00 |
+| Handles | 969 | 969 |
+
+One 0.3.0 run showed 0.035 % CPU in the tray. The portable build is precompiled and starts about 8 % faster than this table.
+Opening and hiding the window 500 times left 997 handles and a 3.9 MiB managed heap. Private bytes rose to
+138 MiB at first and settled at 115 MiB. Not measured yet: 0.3.0 with a headset, a cold start after a reboot and an eight-hour run.
+
+## Before 0.2.0
+
 Windows 11 26H2 build 26300.10251, Ryzen 5 5600, 12 logical processors, approximately 16 GiB available to the runtime. .NET SDK 11.0.101, runtime 11.0.1, WPF, framework-dependent x64 Release, no Windows App SDK. USB 35D8:0133 present with four collections. The runs used dark Russian UI, fresh probe data and a warm OS file cache. No reboot or cache flush. The main window is shown without activation. Results concern this machine and this build configuration only.
 
 Run `./benchmarks/Measure.ps1 -Count 3`. Each process settles for 1.5 s, samples the visible window for 15 s, hides it, settles for 1.5 s and samples the tray for another 15 s. CPU is process CPU delta divided by elapsed time and logical processor count. Zero indicates no measurable increment. Memory, threads and handles are point samples at the end of each interval. Managed bytes use GC.GetTotalMemory(false).

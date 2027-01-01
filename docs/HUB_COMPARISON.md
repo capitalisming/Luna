@@ -11,11 +11,12 @@ below. Hub was not run against the headset for this table, and it may have chang
 | Connection | 2.4 GHz receiver. The USB cable was tried and exposes no usable control channel | 2.4 GHz receiver [1] |
 | Ten-band EQ: peak and shelves | Yes, verified | Yes [1] |
 | Low-pass, high-pass and bypass filters | No | Not established |
-| Presets | Music, Games, Movies, Voice, applied when picked. Two verified | Own and gaming curves, written as a custom EQ [1] |
+| Presets | Music, Games, Movies, Voice and own profiles, applied when picked. Two verified | Own and gaming curves, written as a custom EQ [1] |
 | Preamp | Automatic with 1 dB margin, or typed by hand | Computed by the app, not editable [1] |
 | Clipping check | Refuses a curve whose peak exceeds 0 dB | Not established |
 | Read back after a write | Yes, restores the old curve on a mismatch | Reads everything back [1]. Restoring is not mentioned |
-| Changes made by another program | See [hardware safety](HARDWARE_SAFETY.md) | Not established |
+| Curve files | Own format and Equalizer APO | Not established |
+| Changes made by another program | Noticed before a write, replaced only after Apply. See [hardware safety](HARDWARE_SAFETY.md) | Not established |
 | Save command after an EQ change | Not sent | Sent [1] |
 | Output gain | High and Mid. Verified by a test tool, not from the app | High, Mid, Low [1] |
 | Microphone noise reduction (ENC) | On and off. Verified by a test tool, not from the app | On and off [1] |
@@ -24,7 +25,7 @@ below. Hub was not run against the headset for this table, and it may have chang
 | Noise cancelling and transparency | No. The headset did not answer this query | Panel exists for the family, depends on product and firmware [1] |
 | Battery | Yes, verified, probably in steps of 10% | Yes [1, 2] |
 | Firmware update | No, by design | Not established for the web page. A reviewer updated over Bluetooth [3] |
-| Tray icon | Yes | No, it is a web page |
+| Tray | Battery, presets and profiles | No, it is a web page |
 | Simulator | Yes, for development | No |
 | Languages | English, Russian, Chinese | Not established |
 

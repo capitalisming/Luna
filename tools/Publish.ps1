@@ -31,8 +31,11 @@ try {
         if (!$notices) { throw "No license for $pack" }
         foreach ($notice in $notices) { Copy-Item $notice.FullName "$dest/$pack-$($notice.Name)" }
     }
-    Copy-Item README.md $dest
-    foreach ($doc in git ls-files docs) {
+    # Notices for WPF and Windows Forms and the terms of the native files come with the SDK.
+    $sdk = Split-Path (Get-Command dotnet).Source
+    Copy-Item "$sdk/LICENSE.txt" "$dest/Microsoft.NET-Library-LICENSE.txt"
+    Copy-Item "$sdk/sdk/$(dotnet --version)/Sdks/Microsoft.NET.Sdk.WindowsDesktop/THIRD-PARTY-NOTICES.TXT" "$dest/Microsoft.WindowsDesktop.App-THIRD-PARTY-NOTICES.txt"
+    foreach ($doc in git ls-files docs LICENSE README.md README.ru.md CHANGELOG.md) {
         $target = Join-Path $dest $doc
         New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
         Copy-Item $doc $target
