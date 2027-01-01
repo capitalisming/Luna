@@ -108,11 +108,20 @@ internal static class Program
             if (!valid) throw new InvalidOperationException(name);
             Console.WriteLine($"PASS {++passed}: {name}");
         }
-        void Paint()
+        void Paint(string? file = null, double scale = 1)
         {
             view.UpdateLayout();
-            var bitmap = new RenderTargetBitmap((int)view.ActualWidth, (int)view.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            var bitmap = new RenderTargetBitmap((int)(view.ActualWidth * scale), (int)(view.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
             bitmap.Render(view);
+            timer.Stop();
+            if (file == null) return;
+            Console.WriteLine($"{file} {bitmap.PixelWidth}x{bitmap.PixelHeight} render {timer.Elapsed.TotalMilliseconds:F1} ms");
+            if (Environment.GetEnvironmentVariable("LUNA_UI_CAPTURE") != "1") return;
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bitmap));
+            using var stream = System.IO.File.Create(System.IO.Path.Combine(AppContext.BaseDirectory, file + ".png"));
+            png.Save(stream);
         }
 
         try
@@ -122,6 +131,47 @@ internal static class Program
             window.Show();
             view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             Paint();
+            if (Environment.GetEnvironmentVariable("LUNA_UI_CAPTURE") == "1") BrandAssets.Export(view);
+            int opens = 0, exits = 0;
+            var tray = view.CreateTrayPanel(() => opens++, () => exits++);
+            ((Button)tray.FindName("OpenButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(opens == 1 && exits == 0 && ((TextBlock)tray.FindName("BatteryText")).Text.Contains("76"), "tray routing and battery");
+            var editor = Get<BandEditor>("Editor");
+            T Field<T>(string name) where T : FrameworkElement => (T)editor.FindName(name);
+            void Press(string name) => Field<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            void Enter(string name, string value)
+            {
+                var field = Field<TextBox>(name);
+                field.Text = value;
+                field.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(
+                    System.Windows.Input.Keyboard.PrimaryDevice, 0, field, editor)
+                    { RoutedEvent = System.Windows.Input.Keyboard.LostKeyboardFocusEvent });
+            }
+            Check(Field<ComboBox>("Selector").Items.Count == 10, "ten markers");
+            Enter("Gain", "2,5");
+            Enter("Q", "1.4");
+            Paint("ru-light");
+            Check(Field<TextBox>("Gain").Text == "+2,5" && Field<TextBox>("Q").Text == "1,40", "localized values");
+            Enter("Frequency", "20001");
+            Check(Field<TextBlock>("Error").IsVisible && Field<TextBox>("Frequency").Text == "2000", "invalid frequency rejected");
+            Press("Undo");
+            Check(Field<TextBox>("Q").Text == "1,00", "undo quality");
+            Press("Redo");
+            Check(Field<TextBox>("Q").Text == "1,40", "redo quality");
+            Press("Remember");
+            Press("Reset");
+            Check(!Field<Button>("Reset").IsEnabled && host.Commands == 0, "reset draft only");
+            Press("Undo");
+            Check(Field<TextBox>("Gain").Text == "+2,5", "undo reset");
+            Enter("Gain", "1");
+            Press("Recall");
+            Check(Field<TextBox>("Gain").Text == "+2,5" && host.Commands == 0, "restore snapshot locally");
+            Get<Expander>("Simulated").IsExpanded = true;
+            Paint();
+            Select("MicTab");
+            Paint("mic");
+            Check(Get<StackPanel>("MicPage").IsVisible && !editor.IsVisible, "microphone page");
+            Select("DeviceTab");
             var paper = ((SolidColorBrush)view.Resources["Paper"]).Color;
             Check(Get<TextBlock>("Status").Text == "Подключено" && Get<Border>("Badge").IsVisible, "Russian simulator");
             Check(Get<TextBlock>("Percent").Text.Contains("76"), "battery");
@@ -135,6 +185,7 @@ internal static class Program
             Check(!Get<Slider>("Level").IsEnabled && Get<TextBlock>("ConfirmedText").Text.Contains("15"), "pending");
             host.Publish(confirmed with { Stale = true });
             Check(!Get<Slider>("Level").IsEnabled && !Get<StackPanel>("Charge").IsVisible, "stale");
+            Check(((TextBlock)tray.FindName("BatteryText")).Text.Length == 0 && !editor.IsEnabled, "stale disables EQ and clears tray");
             host.Publish(confirmed);
             Select("ProfileTab");
             Get<TextBox>("ProfileName").Text = "   ";
@@ -160,10 +211,19 @@ internal static class Program
             Get<ComboBox>("LanguageBox").SelectedIndex = 0;
             Get<ComboBox>("ThemeBox").SelectedIndex = (int)Theme.Dark;
             window.ThemeMode = ThemeMode.Dark;
-#pragma warning restore WPF0001
+
             Paint();
             Check(host.Settings.Language == "en" && Get<TextBlock>("Status").Text == "Headset link unknown", "English localization");
             Check(host.Dark && (SystemParameters.HighContrast || ((SolidColorBrush)view.Resources["Paper"]).Color != paper), "dark palette");
+            Select("DeviceTab");
+            Click("LaunchButton");
+            Get<Expander>("Simulated").IsExpanded = false;
+            Paint("en-dark", 1.25);
+            Get<Expander>("Simulated").IsExpanded = true;
+            Paint();
+            Check(!Field<Button>("Undo").IsEnabled && Field<TextBox>("Gain").Text == "0.0", "clear history across sessions");
+            Click("LeaveButton");
+            Select("SettingsTab");
             Get<ComboBox>("ThemeBox").SelectedIndex = (int)Theme.System;
             Check(host.Settings.Theme == Theme.System, "system preference");
             Select("DeviceTab");
@@ -171,6 +231,9 @@ internal static class Program
             window.Height = 470;
             Paint();
             Click("LaunchButton");
+            window.ThemeMode = ThemeMode.Light;
+#pragma warning restore WPF0001
+            Paint("narrow", 2);
             Check(host.IsSimulator && host.Commands == 2 && Get<Border>("Badge").IsVisible, "no automatic profile");
             Select("ProfileTab");
             Paint();

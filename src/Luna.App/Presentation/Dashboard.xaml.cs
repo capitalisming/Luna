@@ -37,10 +37,22 @@ public partial class Dashboard : UserControl
         this.host = host;
         InitializeComponent();
         DeviceTab.IsChecked = true;
+        SizeChanged += (_, _) => Editor.Plot.Height = Math.Clamp(ActualHeight - 376, 174, 480);
         Loaded += (_, _) => { host.Changed += Render; Render(); };
         Unloaded += (_, _) => host.Changed -= Render;
         Render();
     }
+
+    private TrayPanel? trayPanel;
+
+    public TrayPanel CreateTrayPanel(Action open, Action exit)
+    {
+        trayPanel = new TrayPanel(open, exit);
+        Render();
+        return trayPanel;
+    }
+
+    public void RefreshTrayPanel() => Render();
 
     private void Paint()
     {
@@ -51,26 +63,15 @@ public partial class Dashboard : UserControl
         void Set(string key, string light, string night, Brush accessible) =>
             Resources[key] = hc ? accessible : new SolidColorBrush(ColorOf(dark ? night : light));
 
-        Set("Paper", "#F2F3F9", "#161721", SystemColors.WindowBrush);
-        Set("Panel", "#FFFFFF", "#212330", SystemColors.WindowBrush);
-        Set("Edge", "#DFE2ED", "#343644", SystemColors.WindowTextBrush);
-        Set("Ink", "#191A30", "#F5F5FD", SystemColors.WindowTextBrush);
-        Set("Muted", "#57596B", "#C1C1D4", SystemColors.WindowTextBrush);
-        Set("Accent", "#5843BC", "#C2B4FF", SystemColors.WindowTextBrush);
-        Set("Tag", "#E5E1FF", "#36304F", SystemColors.WindowBrush);
-        Set("Warning", "#903622", "#FFB595", SystemColors.WindowTextBrush);
-        Set("HeroText", "#FFFFFF", "#FFFFFF", SystemColors.WindowTextBrush);
-        Set("Soft", "#D6D1FE", "#D6D1FE", SystemColors.WindowTextBrush);
-        Resources["Sky"] = hc ? SystemColors.WindowBrush : new LinearGradientBrush
-        {
-            StartPoint = new(0, .55), EndPoint = new(1, .18),
-            GradientStops = new()
-            {
-                new(ColorOf("#1B1D3F"), 0), new(ColorOf("#39396E"), .53),
-                new(ColorOf("#7767AF"), .83), new(ColorOf("#A595D4"), 1)
-            }
-        };
-        Art.Visibility = Show(!hc);
+        Set("Paper", "#F5F4F0", "#1B1C1E", SystemColors.WindowBrush);
+        Set("Panel", "#FCFBF8", "#232527", SystemColors.WindowBrush);
+        Set("Edge", "#DAD8D2", "#404244", SystemColors.WindowTextBrush);
+        Set("Ink", "#212220", "#F2F0EA", SystemColors.WindowTextBrush);
+        Set("Muted", "#60615C", "#B9B9B4", SystemColors.WindowTextBrush);
+        Set("Accent", "#B33120", "#FF806B", SystemColors.HighlightBrush);
+        Set("Tag", "#F5E5DD", "#422C29", SystemColors.WindowBrush);
+        Set("Warning", "#97321D", "#FFAC98", SystemColors.WindowTextBrush);
+        Editor.RefreshTheme();
     }
 
     private void Render()
@@ -100,7 +101,10 @@ public partial class Dashboard : UserControl
 
             bool sim = host.IsSimulator;
             if (!sim && ProfileTab.IsChecked == true) DeviceTab.IsChecked = true;
-            Physical.Visibility = Show(!sim);
+            DeviceBar.Visibility = Physical.Visibility = Show(!sim);
+            Editor.Visibility = Show(sim);
+            Editor.IsEnabled = CanApply;
+            Editor.Sync(sim, translated);
             Badge.Visibility = Simulated.Visibility = ProfileTab.Visibility = Show(sim);
             DeviceSection.Text = T(sim ? "Control" : "Connection");
             var state = host.State;
@@ -115,7 +119,7 @@ public partial class Dashboard : UserControl
             };
             Status.Text = message;
             Signal.Fill = SystemParameters.HighContrast ? SystemColors.WindowTextBrush :
-                new SolidColorBrush(current && state.Error == Fault.None ? Color.FromRgb(120, 242, 206) : Color.FromRgb(255, 200, 139));
+                new SolidColorBrush(current && state.Error == Fault.None ? Color.FromRgb(62, 146, 115) : Color.FromRgb(168, 133, 75));
             bool present = state.Identity != null;
             ReceiverTitle.Text = present ? T("Found") :
                 state.Status == Connection.Disconnected ? T("NotFound") : message;
@@ -132,6 +136,7 @@ public partial class Dashboard : UserControl
                 Cell.Width = 21 * percent / 100d;
             }
 
+            trayPanel?.Update(this, sim);
             if (!ReferenceEquals(state, previous))
             {
                 Level.Value = current ? reading!.DemoLevel ?? 0 : 0;
@@ -215,6 +220,7 @@ public partial class Dashboard : UserControl
     private void Navigate(object sender, RoutedEventArgs e)
     {
         DevicePage.Visibility = Show(sender == DeviceTab);
+        MicPage.Visibility = Show(sender == MicTab);
         ProfilesPage.Visibility = Show(sender == ProfileTab);
         SettingsPage.Visibility = Show(sender == SettingsTab);
         if (sender == ProfileTab) Preset.Value = Level.Value;
