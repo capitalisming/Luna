@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://capitalisming.github.io/Luna/sitemap.xml
+Sitemap: https://lunaeq.app/sitemap.xml
