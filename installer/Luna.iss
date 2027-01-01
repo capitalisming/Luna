@@ -89,7 +89,7 @@ ru.Launch=Открыть Luna
 ru.Close=Закрыть
 ru.CloseLuna=Luna сейчас открыта
 ru.CloseLunaHelp=Установщик закроет её и продолжит. Настройки сохранятся.
-ru.Restart=Сначала перезагрузите Windows
+ru.Restart=Перезагрузите Windows
 ru.RestartHelp=Прошлая установка ещё не закончена. Перезагрузите компьютер и снова откройте этот файл.
 ru.Continue=Продолжить
 ru.OtherCopy=Запущена другая копия Luna, из другой папки.%n%nНажмите правой кнопкой на её значок у часов, выберите «Выход», затем нажмите «Попробовать снова».
@@ -134,6 +134,7 @@ Name: {userdesktop}\Luna; Filename: {app}\Luna.exe; Tasks: desktopicon
 [Code]
 const
   Left0 = 372;
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Luna.MoonAudio.41f6b4_is1';
   Ink = $1B1816;
   Muted = $67605B;
   Paper = $FAFAFA;
@@ -252,11 +253,11 @@ end;
 
 procedure InitializeWizard;
 var
-  Flags: String;
+  Flags, Tasks: String;
 begin
   Contrast := RegQueryStringValue(HKCU, 'Control Panel\Accessibility\HighContrast', 'Flags', Flags)
     and (StrToIntDef(Flags, 0) mod 2 = 1);
-  Updating := RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Luna.MoonAudio.41f6b4_is1');
+  Updating := RegKeyExists(HKCU, UninstallKey);
   WizardForm.Caption := 'Luna';
   WizardForm.Left := WizardForm.Left + (WizardForm.ClientWidth - Px(760)) / 2;
   WizardForm.Top := WizardForm.Top + (WizardForm.ClientHeight - Px(350)) / 2;
@@ -283,7 +284,9 @@ begin
   Shortcut.Font.Name := Face('Segoe UI');
   Shortcut.Font.Height := -Px(13);
   Shortcut.SetBounds(Px(Left0 + 2), Px(204), Px(300), Px(24));
-  Placed := Updating and FileExists(ExpandConstant('{userdesktop}\Luna.lnk'));
+  // Only a shortcut that Setup made itself, the owner may have another one with this name.
+  Placed := RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: Selected Tasks', Tasks) and (Pos('desktopicon', Tasks) > 0)
+    and FileExists(ExpandConstant('{userdesktop}\Luna.lnk'));
   Shortcut.Checked := Placed or WizardIsTaskSelected('desktopicon');
 
   Action := MakeButton(246, 44);
