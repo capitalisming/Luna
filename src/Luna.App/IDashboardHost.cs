@@ -8,9 +8,20 @@ namespace Luna.App;
 /// <summary>A curve from a file, and the lines of the file that a ten-band curve cannot hold.</summary>
 public sealed record ImportedCurve(string Name, Curve Curve, IReadOnlyList<string> Skipped);
 
+/// <summary>An attached device for the device list. Name is the user's own name or the product name.</summary>
+public sealed record DeviceEntry(string InstanceId, string Name, DeviceModel Model, DeviceState State, bool Active, DeviceSettings? Settings);
+
 public interface IDashboardHost
 {
+    /// <summary>The active device, or the search for one.</summary>
     DeviceState State { get; }
+    IReadOnlyList<DeviceEntry> Devices { get; }
+    /// <summary>A change in progress stays with the device it was made for.</summary>
+    Task SelectDeviceAsync(string instanceId);
+    /// <summary>Saves the user's settings of one device. Throws Fault.Unsupported if Windows cannot recognize the unit again.</summary>
+    Task ConfigureDeviceAsync(string instanceId, string? name, bool? lowBattery);
+    /// <summary>Devices that Luna does not support. Passive, and empty without an inspector.</summary>
+    Task<IReadOnlyList<UnknownDevice>> InspectAsync();
     bool IsSimulator { get; }
     Scenario Scenario { get; }
     Preferences Settings { get; }
@@ -22,6 +33,7 @@ public interface IDashboardHost
     /// <summary>Another program changed the EQ since it was last shown. A curve write replaces it only after Apply.</summary>
     bool CurveChanged { get; }
     Task VerifyCurveAsync();
+    /// <summary>Set Change.Target from the State that the change was made from. Without it the change is refused.</summary>
     Task SubmitAsync(Change change);
     /// <summary>The user's own EQ profiles. They need no headset.</summary>
     IReadOnlyList<SavedCurve> Curves { get; }

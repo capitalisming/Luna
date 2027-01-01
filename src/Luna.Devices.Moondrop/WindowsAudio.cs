@@ -10,17 +10,17 @@ public sealed record WindowsLevels(EndpointLevel? Playback, EndpointLevel? Micro
 [SupportedOSPlatform("windows")]
 public static class WindowsAudio
 {
-    public static Task<WindowsLevels> ReadAsync(CancellationToken token) => Task.Run(() =>
+    public static Task<WindowsLevels> ReadAsync(CancellationToken token, uint? receiver = null) => Task.Run(() =>
     {
         try
         {
-            var target = HidInventory.Container(token);
+            var target = HidInventory.Container(token, receiver);
             var type = Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"), true)!;
             var enumerator = (Enumerator)Activator.CreateInstance(type)!;
             try
             {
                 var levels = new WindowsLevels(Find(enumerator, 0, target, token), Find(enumerator, 1, target, token));
-                if (HidInventory.Container(token) != target) throw new DeviceException(Fault.Removed);
+                if (HidInventory.Container(token, receiver) != target) throw new DeviceException(Fault.Removed);
                 token.ThrowIfCancellationRequested();
                 return levels;
             }

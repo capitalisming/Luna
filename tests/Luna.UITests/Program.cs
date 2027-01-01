@@ -16,6 +16,12 @@ internal sealed class TestHost : IDashboardHost
         new(true, new(Support.Supported, Support.Supported), 76, 40), Stale: false);
 
     public DeviceState State { get; private set; } = Connected();
+    public IReadOnlyList<DeviceEntry> Devices { get; set; } = [];
+    public List<string> Selected { get; } = [];
+    public Task SelectDeviceAsync(string instanceId) { Selected.Add(instanceId); return Task.CompletedTask; }
+    public Task ConfigureDeviceAsync(string instanceId, string? name, bool? lowBattery) => Task.CompletedTask;
+    public IReadOnlyList<UnknownDevice> Unknown { get; set; } = [];
+    public Task<IReadOnlyList<UnknownDevice>> InspectAsync() => Task.FromResult(Unknown);
     public bool IsSimulator { get; private set; } = true;
     public Scenario Scenario { get; private set; }
     public Preferences Settings { get; private set; } = new("ru", Theme.Light);
@@ -162,10 +168,17 @@ internal sealed class TestHost : IDashboardHost
 internal static class Program
 {
     [STAThread]
-    public static int Main()
+    public static int Main(string[] args)
     {
+        // --part 2/4 runs every fourth group, so that four processes can share the work. Without it everything runs.
+        int part = 1, parts = 1;
+        if (args is ["--part", var share])
+        {
+            if (share.Split('/') is not [var a, var b] || !int.TryParse(a, out part) || !int.TryParse(b, out parts) || part < 1 || part > parts) return 2;
+        }
+        else if (args.Length > 0) return 2;
         // Takes a few seconds, so it runs beside the other checks.
-        var hidden = HiddenStartCheck.Start();
+        var hidden = part == 1 ? HiddenStartCheck.Start() : null;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var host = new TestHost();
         var view = new Dashboard(host, diagnostics: true);
@@ -355,25 +368,35 @@ internal static class Program
             Select("ProfileTab");
             Paint("profiles");
             Check(ProfileAction().Content.Equals("Apply"), "profile translated after switch");
-            PhysicalChecks.Run(window, Check);
-            DesktopHostChecks.Run(Check);
-            PreampChecks.Run(window, Check);
-            PresetChecks.Run(window, Check);
-            LanguageChecks.Run(window, Check);
-            TabChecks.Run(window, Check);
-            QuickPresetChecks.Run(window, Check);
-            WiredChecks.Run(window, Check);
-            CableHostChecks.Run(window, Check);
-            InstanceChecks.Run(Check);
-            CurveGuardChecks.Run(window, Check);
-            SettingsUiChecks.Run(window, Check);
-            HostCurveChecks.Run(Check);
-            ProfileUiChecks.Run(window, Check);
-            TrayChecks.Run(window, Check);
-            AppearanceChecks.Run(window, Check);
-            LayoutChecks.Run(window, Check);
-            Stage3RegressionChecks.Run(window, Check);
-            HiddenStartCheck.Finish(hidden, Check);
+            Action[] groups =
+            [
+                () => PhysicalChecks.Run(window, Check),
+                () => DesktopHostChecks.Run(Check),
+                () => PreampChecks.Run(window, Check),
+                () => PresetChecks.Run(window, Check),
+                () => LanguageChecks.Run(window, Check),
+                () => TabChecks.Run(window, Check),
+                () => QuickPresetChecks.Run(window, Check),
+                () => WiredChecks.Run(window, Check),
+                () => CableHostChecks.Run(window, Check),
+                () => InstanceChecks.Run(Check),
+                () => CurveGuardChecks.Run(window, Check),
+                () => SettingsUiChecks.Run(window, Check),
+                () => HostCurveChecks.Run(Check),
+                () => ProfileUiChecks.Run(window, Check),
+                () => TrayChecks.Run(window, Check),
+                () => AppearanceChecks.Run(window, Check),
+                () => LayoutChecks.Run(window, Check),
+                () => Stage3RegressionChecks.Run(window, Check),
+                () => DeviceSwitchChecks.Run(window, Check),
+            ];
+            for (int i = part - 1; i < groups.Length; i += parts)
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                groups[i]();
+                Console.WriteLine($"Group {i + 1} of {groups.Length} took {clock.Elapsed.TotalSeconds:F1} s");
+            }
+            if (hidden != null) HiddenStartCheck.Finish(hidden, Check);
             Check(Cases.Failed.Count == 0, $"{Cases.Failed.Count} checks failed, first: {Cases.Failed.FirstOrDefault()}");
             Console.WriteLine($"All {passed} UI checks passed.");
             return 0;

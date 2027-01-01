@@ -5,19 +5,42 @@ namespace Luna.Core;
 
 public enum Connection { Disconnected, Discovering, Connecting, Connected, Reconnecting, Suspended, Unavailable, Faulted }
 public enum Fault { None, LinkUnknown, LinkLost, Busy, Timeout, Read, Write, Unsupported, Invalid, Removed, Multiple, Storage, Denied, Restored, Uncertain, Wired, Changed }
-public enum Support { Unknown, Unsupported, Supported }
-public enum Transport { UsbHid, Simulation }
+/// <summary>Supported is readable, and writable if the feature has a command at all. Restricted means readable, but
+/// writes are not verified for this firmware. Unavailable means that the device did not answer this time.</summary>
+public enum Support { Unknown, Unsupported, Supported, ReadOnly, Restricted, Unavailable }
+public enum Transport { UsbHid, Simulation, Bluetooth, BluetoothLe }
 public enum Theme { System, Light, Dark }
 public enum Scenario { Normal, Absent, LowBattery, FullBattery, Slow, Timeout, ReadError, WriteError, Unsupported, DropOnWrite, LinkLost }
 
 public sealed record DeviceIdentity(ushort VendorId, ushort ProductId, string Manufacturer,
-    string ProductName, string ModelId, string InstanceId, Transport Transport, int CollectionCount);
-public sealed record DeviceCapabilities(Support Battery = Support.Unknown, Support DemoLevel = Support.Unknown);
+    string ProductName, string ModelId, string InstanceId, Transport Transport, int CollectionCount)
+{
+    /// <summary>Recognizes this unit after a restart, for its own settings. An opaque digest, null if Windows offers
+    /// nothing suitable. It can depend on the USB port, so it never decides where a command goes.</summary>
+    public string? StableKey { get; init; }
+}
+public sealed record DeviceCapabilities(Support Battery = Support.Unknown, Support DemoLevel = Support.Unknown,
+    Support Equalizer = Support.Unknown, Support NoiseReduction = Support.Unknown, Support Indicator = Support.Unknown,
+    Support Prompts = Support.Unknown, Support Gain = Support.Unknown)
+{
+    /// <summary>What a reading shows. The adapter decides whether this firmware may be written to.</summary>
+    public static DeviceCapabilities Of(Sound sound, bool writable, Support battery = Support.Supported)
+    {
+        Support For(object? value) => value == null ? Support.Unavailable : writable ? Support.Supported : Support.Restricted;
+        return new(battery, Equalizer: For(sound.Eq), NoiseReduction: For(sound.Enc), Indicator: For(sound.Led),
+            Prompts: For(sound.Prompts), Gain: For(sound.Gain));
+    }
+}
 public sealed record Reading(bool? Linked, DeviceCapabilities Capabilities, int? BatteryPercent = null, int? DemoLevel = null, Sound? Sound = null, Fault Issue = Fault.None);
 public sealed record SetDemoLevel(int Value);
 public sealed record DeviceState(Connection Status = Connection.Disconnected, DeviceIdentity? Identity = null,
     Reading? Confirmed = null, SetDemoLevel? Pending = null, Fault Error = Fault.None,
-    DateTimeOffset? LastUpdatedAt = null, bool Stale = true, bool Saving = false, Sound? Endpoints = null);
+    DateTimeOffset? LastUpdatedAt = null, bool Stale = true, bool Saving = false, Sound? Endpoints = null,
+    DeviceSessionId Session = default)
+{
+    /// <summary>The open connection, null without one.</summary>
+    public DeviceTarget? Target => Identity != null && Session != default ? new(Identity.InstanceId, Session) : null;
+}
 public sealed class DeviceException(Fault fault) : Exception(fault.ToString())
 {
     public Fault Fault { get; } = fault;

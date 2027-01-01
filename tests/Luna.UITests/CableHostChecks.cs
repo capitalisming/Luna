@@ -24,7 +24,7 @@ internal static class CableHostChecks
         public int Reads, Checks;
 
         private Reading Snapshot() => Linked == true
-            ? new(true, new(Support.Supported), 83, Sound: Current)
+            ? new(true, Ui.Can(Current), 83, Sound: Current)
             : new(Linked, new(), Sound: Nothing, Issue: Issue);
 
         public Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token) =>
@@ -250,7 +250,7 @@ internal static class CableHostChecks
                 if (visible) window.Show();
                 var store = new LocalStore(folder.FullName);
                 var headset = new Headset();
-                var host = new DesktopHost(window, store, await store.LoadAsync("en"), new LocalLog(folder.FullName), headset);
+                var host = new DesktopHost(window, store, await store.LoadAsync("en"), new LocalLog(folder.FullName), Ui.Registry(headset));
                 try
                 {
                     var field = typeof(DesktopHost).GetField("monitor", BindingFlags.Instance | BindingFlags.NonPublic)

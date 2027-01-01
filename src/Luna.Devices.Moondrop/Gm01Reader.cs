@@ -14,7 +14,7 @@ internal enum QueryKind : byte { Link = 0x31, Battery = 0x27, Band = 9, Preamp =
 
 internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Action<string>? trace)
 {
-    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private const string Lock = @"Local\Luna.GM01.0133.Telemetry";
     private bool queried;
     /// <summary>For the readback after a failed write: replies to queries that timed out can still arrive first.</summary>
     internal bool SkipLate { get; init; }
@@ -163,37 +163,32 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
         Action<string>? trace = null) => WithReceiverAsync((s, _, ct) => operation(s, ct), token, trace);
 
     internal static async Task<T> WithReceiverAsync<T>(Func<Stream, Guid, CancellationToken, Task<T>> operation, CancellationToken token,
-        Action<string>? trace = null)
+        Action<string>? trace = null, uint? receiver = null)
     {
         if (!OperatingSystem.IsWindows()) throw new DeviceException(Fault.Unsupported);
-        if (!await Gate.WaitAsync(0, token).ConfigureAwait(false)) throw new DeviceException(Fault.Busy);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(12));
         var ct = deadline.Token;
         try
         {
-            using var session = new Semaphore(1, 1, @"Local\Luna.GM01.0133.Telemetry");
-            if (!session.WaitOne(0)) throw new DeviceException(Fault.Busy);
-            try
+            var all = await Task.Run(() => HidInventory.Inspect(ct), ct).ConfigureAwait(false);
+            var selected = all[BatteryProbe.Select(all.Select(c => c.Descriptor).ToArray(), all.Select(c => c.Parent).ToArray(), receiver)];
+            // One query at a time per receiver, in every process. Also the only guard inside this one.
+            using var held = Hold(LockNames(selected.Parent, all.CountBy(c => c.Parent)));
+            ct.ThrowIfCancellationRequested();
+            using var handle = selected.TryOpen(0xc0000000, 3, true, out int error);
+            trace?.Invoke($"{selected.Number} shared duplex Win32={error}");
+            if (handle.IsInvalid) throw new DeviceException(MapError(error));
+            if (Layout.Inspect(handle) != BatteryProbe.Allowed) throw new DeviceException(Fault.Invalid);
+            await using var io = new FileStream(handle, FileAccess.ReadWrite, 1, true);
+            if (!HidD_FlushQueue(handle))
             {
-                var all = await Task.Run(() => HidInventory.Inspect(ct), ct).ConfigureAwait(false);
-                var selected = all[BatteryProbe.Select(all.Select(c => c.Descriptor).ToArray(), all.Select(c => c.Parent).ToArray())];
-                ct.ThrowIfCancellationRequested();
-                using var handle = selected.TryOpen(0xc0000000, 3, true, out int error);
-                trace?.Invoke($"{selected.Number} shared duplex Win32={error}");
-                if (handle.IsInvalid) throw new DeviceException(MapError(error));
-                if (Layout.Inspect(handle) != BatteryProbe.Allowed) throw new DeviceException(Fault.Invalid);
-                await using var io = new FileStream(handle, FileAccess.ReadWrite, 1, true);
-                if (!HidD_FlushQueue(handle))
-                {
-                    int code = Marshal.GetLastPInvokeError();
-                    trace?.Invoke($"Flush Win32={code}");
-                    throw new DeviceException(Fault.Read);
-                }
-                // The outcome of a write counts even if the deadline has just passed.
-                return await operation(io, selected.Container, ct).ConfigureAwait(false);
+                int code = Marshal.GetLastPInvokeError();
+                trace?.Invoke($"Flush Win32={code}");
+                throw new DeviceException(Fault.Read);
             }
-            finally { session.Release(); }
+            // The outcome of a write counts even if the deadline has just passed.
+            return await operation(io, selected.Container, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new DeviceException(Fault.Timeout); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -201,7 +196,55 @@ internal sealed class Gm01Reader(Stream stream, CancellationToken lifetime, Acti
             trace?.Invoke($"I/O HRESULT=0x{ex.HResult:X8}");
             throw new DeviceException(MapError(ex.HResult & 65535));
         }
-        finally { Gate.Release(); }
+    }
+
+    /// <summary>The name of the receiver stays the same when others come and go. A lone receiver also takes the name that
+    /// Luna 0.3.0 uses, so the two never query it at once. 0.3.0 refuses to work with several receivers.</summary>
+    internal static string[] LockNames(uint receiver, IEnumerable<KeyValuePair<uint, int>> found)
+    {
+        string own = $"{Lock}.{receiver:X}";
+        return MoondropBackend.Receivers(found).Count() > 1 ? [own] : [own, Lock];
+    }
+
+    /// <summary>Takes all names or none. Never waits.</summary>
+    internal static IDisposable Hold(string[] names)
+    {
+        var taken = new Held();
+        try
+        {
+            foreach (string name in names) taken.Take(name);
+            return taken;
+        }
+        catch
+        {
+            taken.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class Held : IDisposable
+    {
+        private readonly Stack<Semaphore> all = [];
+
+        internal void Take(string name)
+        {
+            var next = new Semaphore(1, 1, name);
+            if (!next.WaitOne(0))
+            {
+                next.Dispose();
+                throw new DeviceException(Fault.Busy);
+            }
+            all.Push(next);
+        }
+
+        public void Dispose()
+        {
+            while (all.TryPop(out var last))
+            {
+                last.Release();
+                last.Dispose();
+            }
+        }
     }
 
     internal static Fault MapError(int code) => code switch

@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using Luna.Core;
 using static Cases;
 
-// Saved EQ curves and the schema 3 settings file, always in a temporary folder.
+// Saved EQ curves and the current settings file, always in a temporary folder.
 internal static class CurveStoreChecks
 {
     private static readonly int[] Hertz = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -34,9 +34,9 @@ internal static class CurveStoreChecks
         """.Replace("PROFILE", JsonSerializer.Serialize(Kept))
             .Replace("WINDOW", schema == 2 ? """, "Window": {"X":10,"Y":20,"Width":900,"Height":600}""" : "");
 
-    private static string File3(IEnumerable<JsonNode?> curves) => new JsonObject
+    private static string Current(IEnumerable<JsonNode?> curves) => new JsonObject
     {
-        ["Schema"] = 3,
+        ["Schema"] = 4,
         ["Settings"] = new JsonObject { ["Language"] = "zh" },
         ["Profiles"] = new JsonArray(JsonSerializer.SerializeToNode(Kept)),
         ["Curves"] = new JsonArray([.. curves])
@@ -107,23 +107,23 @@ internal static class CurveStoreChecks
             SavedCurve[] curves = [Saved("Бас 低音", shelves), Saved("Flat", Make(0, 0))];
             var store = folder.Store();
             var first = await store.LoadAsync("en");
-            Require(first.Data is { Schema: 3 } && (first.Data.Curves?.Length ?? 0) == 0 && first.Data.Settings.LowBattery,
-                "defaults are not schema 3 with no curves and notifications on");
+            Require(first.Data is { Schema: 4 } && (first.Data.Curves?.Length ?? 0) == 0 && first.Data.Settings.LowBattery,
+                "defaults are not schema 4 with no curves and notifications on");
             await store.SaveAsync(first.Data with { Curves = curves, Settings = first.Data.Settings with { LowBattery = false } });
             var loaded = await folder.Store().LoadAsync("ru");
-            Require(loaded is { Recovered: false, ReadOnly: false, Data.Schema: 3 }, "not loaded cleanly");
+            Require(loaded is { Recovered: false, ReadOnly: false, Data.Schema: 4 }, "not loaded cleanly");
             Require(loaded.Data.Curves?.SequenceEqual(curves) == true, "curves changed on the way");
             Require(!loaded.Data.Settings.LowBattery, "LowBattery = false was lost");
         });
 
-        foreach (int schema in new[] { 1, 2 })
+        foreach (int schema in new[] { 1, 2, 3 })
         {
             await Case($"schema {schema} loads without loss and with no curves", async () =>
             {
                 using var folder = new Folder();
                 await File.WriteAllTextAsync(folder.Main, Old(schema));
                 var result = await folder.Store().LoadAsync("ru");
-                Require(result is { Recovered: false, ReadOnly: false, Data.Schema: 3 }, $"schema {result.Data.Schema}");
+                Require(result is { Recovered: false, ReadOnly: false, Data.Schema: 4 }, $"schema {result.Data.Schema}");
                 Require(result.Data.Settings == new Preferences("zh", Theme.Dark, false, true), "settings");
                 Require(result.Data.Profiles.SequenceEqual([Kept]) && (result.Data.Curves?.Length ?? 0) == 0, "profiles or curves");
                 if (schema == 2) Require(result.Data.Window == new Placement(10, 20, 900, 600), "window");
@@ -144,10 +144,10 @@ internal static class CurveStoreChecks
                 var again = folder.Store();
                 await again.SaveAsync((await again.LoadAsync("ru")).Data);
                 Require((await File.ReadAllBytesAsync(kept)).SequenceEqual(original), "the copy was overwritten");
-                Require((await File.ReadAllTextAsync(folder.Main)).Contains("\"Schema\":3"), "main file is not schema 3");
+                Require((await File.ReadAllTextAsync(folder.Main)).Contains("\"Schema\":4"), "main file is not schema 4");
             });
         }
-        foreach (int schema in new[] { 1, 2 })
+        foreach (int schema in new[] { 1, 2, 3 })
             foreach (var main in new[] { "missing", "damaged" })
                 await Case($"schema {schema} loaded from the backup, main file {main}, is kept as luna.json.v{schema}", async () =>
                 {
@@ -171,19 +171,19 @@ internal static class CurveStoreChecks
             var store = folder.Store();
             await store.SaveAsync((await store.LoadAsync("ru")).Data);
             Require(await File.ReadAllTextAsync(folder.Main + ".v2") == "earlier", "overwritten");
-            Require((await File.ReadAllTextAsync(folder.Main)).Contains("\"Schema\":3"), "main file is not schema 3");
+            Require((await File.ReadAllTextAsync(folder.Main)).Contains("\"Schema\":4"), "main file is not schema 4");
         });
-        await Case("a schema 3 file is writable and leaves no version copy", async () =>
+        await Case("a schema 4 file is writable and leaves no version copy", async () =>
         {
             using var folder = new Folder();
-            await File.WriteAllTextAsync(folder.Main, File3([Node(Saved("One"))]));
+            await File.WriteAllTextAsync(folder.Main, Current([Node(Saved("One"))]));
             var store = folder.Store();
             var result = await store.LoadAsync("ru");
             Require(result is { ReadOnly: false, Recovered: false, Data.Curves.Length: 1 }, "not loaded");
             await store.SaveAsync(result.Data);
-            Require(!File.Exists(folder.Main + ".v1") && !File.Exists(folder.Main + ".v2"), "version copy made");
+            Require(!File.Exists(folder.Main + ".v1") && !File.Exists(folder.Main + ".v2") && !File.Exists(folder.Main + ".v3"), "version copy made");
         });
-        foreach (int schema in new[] { 4, 42 })
+        foreach (int schema in new[] { 5, 42 })
             await Case($"schema {schema} is read only", async () =>
             {
                 using var folder = new Folder();
@@ -192,7 +192,7 @@ internal static class CurveStoreChecks
                 var store = folder.Store();
                 var result = await store.LoadAsync("ru");
                 Require(result.ReadOnly, "not read only");
-                try { await store.SaveAsync(new(new("en"), [], Schema: 3)); throw new InvalidOperationException("saved"); }
+                try { await store.SaveAsync(new(new("en"), [], Schema: 4)); throw new InvalidOperationException("saved"); }
                 catch (IOException) { }
                 Require(await File.ReadAllTextAsync(folder.Main) == json && !File.Exists(folder.Main + ".v2"), "file touched");
             });
@@ -203,7 +203,7 @@ internal static class CurveStoreChecks
                 using var folder = new Folder();
                 var good = Saved("Good");
                 var after = Saved("After");
-                string json = File3([Node(good), JsonValue.Create("BROKEN"), Node(after)]).Replace("\"BROKEN\"", item);
+                string json = Current([Node(good), JsonValue.Create("BROKEN"), Node(after)]).Replace("\"BROKEN\"", item);
                 var original = Encoding.UTF8.GetBytes(json);
                 await File.WriteAllBytesAsync(folder.Main, original);
                 var store = folder.Store();
@@ -220,7 +220,7 @@ internal static class CurveStoreChecks
         {
             using var folder = new Folder();
             var first = Saved("First");
-            var original = Encoding.UTF8.GetBytes(File3([Node(first), Node(first with { Name = "Second" })]));
+            var original = Encoding.UTF8.GetBytes(Current([Node(first), Node(first with { Name = "Second" })]));
             await File.WriteAllBytesAsync(folder.Main, original);
             var store = folder.Store();
             var result = await store.LoadAsync("ru");
@@ -234,7 +234,7 @@ internal static class CurveStoreChecks
         {
             using var folder = new Folder();
             var many = Enumerable.Range(0, 130).Select(i => Saved("Curve " + i)).ToArray();
-            await File.WriteAllTextAsync(folder.Main, File3(many.Select(Node)));
+            await File.WriteAllTextAsync(folder.Main, Current(many.Select(Node)));
             var store = folder.Store();
             var data = (await store.LoadAsync("ru")).Data;
             Require(data.Curves?.SequenceEqual(many.Take(128)) == true, $"{data.Curves?.Length} curves loaded");

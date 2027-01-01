@@ -116,7 +116,7 @@ model IDs only. Redact raw PnP output, serials, device paths and identifiers fro
    bootloader entry, raw packet consoles and unknown registers outside this application.
 
 This inventory check does not exercise unplugging, radio loss or sleep. One session covered them once, see the
-read-only trial above. Two receivers at the same time have not been tried. See [device coverage](DEVICES.md).
+read-only trial above. Two receivers at the same time have only been simulated. Each operation opens the receiver it was made for by its USB interface and never falls back to another one. See [device coverage](DEVICES.md).
 
 ## Shared HID access and experiments · 2026-12-31
 
@@ -137,7 +137,7 @@ The same --access executable examined the same MI_03 Col03 collection on Windows
 
 ### Operational boundary
 
-One authorized operator, one receiver, Hub and other configuration tools closed. Shared read/write access is necessary because even a query uses an output report. Check a unique matching layout, container and USB parent, then revalidate the opened handle. A process gate and Windows session semaphore serialize Luna clients. They cannot exclude independent third-party clients. Flush pending input on this handle before the operation. Check report ID, operation, command, length, index and value ranges. No transaction nonce is known. A delayed identical reply cannot be excluded completely. Abort malformed or unrelated replies without resending. Each query has a two-second deadline and the operation has twelve seconds. Synchronous OS calls may outlast cancellation. Dispose the stream and handle on every exit. The desktop polls link and battery as described above.
+One authorized operator, one receiver, Hub and other configuration tools closed. Shared read/write access is necessary because even a query uses an output report. Check a unique matching layout, container and USB parent, then revalidate the opened handle. A Windows session semaphore per receiver serializes Luna clients, also inside one process. A lone receiver also takes the name used by 0.3.0. They cannot exclude independent third-party clients. Flush pending input on this handle before the operation. Check report ID, operation, command, length, index and value ranges. No transaction nonce is known. A delayed identical reply cannot be excluded completely. Abort malformed or unrelated replies without resending. Each query has a two-second deadline and the operation has twelve seconds. Synchronous OS calls may outlast cancellation. Dispose the stream and handle on every exit. The desktop polls link and battery as described above.
 
 Run the hardware test DLL in standard desktop PowerShell. Do not use admin rights. Only --offline belongs in automated testing. The following are separate operator actions.
 

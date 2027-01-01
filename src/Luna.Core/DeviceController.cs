@@ -7,7 +7,9 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
     private readonly object sync = new();
     private readonly SemaphoreSlim lane = new(1);
     private CancellationTokenSource? current;
+    private static long sessions;
     private IDeviceSession? session;
+    private DeviceSessionId opened;
     private DeviceState state = new();
     private bool disposed;
     private Task? stop;
@@ -33,10 +35,10 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
             if (job is Job.Check or Job.Curve or Job.Submit)
             {
                 if (current != null || session is not ISoundSession ||
-                    state is not { Status: Connection.Connected, Stale: false, Identity.Transport: Transport.UsbHid })
+                    state is not { Status: Connection.Connected, Stale: false, Identity.Transport: not Transport.Simulation })
                     return job != Job.Submit ? Task.CompletedTask : Task.FromException(new DeviceException(Fault.Busy));
-                if (job == Job.Submit && (change == null || !change.Expected.Editable ||
-                    !ReferenceEquals(state.Confirmed?.Sound, change.Expected)))
+                if (job == Job.Submit && (change == null || !ReferenceEquals(state.Confirmed?.Sound, change.Expected) ||
+                    change.In(state.Confirmed!.Capabilities) != Support.Supported || change.Target is { } target && target != state.Target))
                     return Task.FromException(new DeviceException(Fault.Invalid));
             }
             if (job == Job.Write)
@@ -102,8 +104,11 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
                 }
                 Changed?.Invoke();
                 session = await backend.OpenAsync(id, ticket.Token).ConfigureAwait(false);
+                opened = new(Interlocked.Increment(ref sessions));
             }
             ticket.Token.ThrowIfCancellationRequested();
+            // The last look before the device gets the change. The session then checks the device behind its handle.
+            if (change?.Target is { } wanted && wanted != new DeviceTarget(id!.InstanceId, opened)) throw new DeviceException(Fault.Invalid);
             var reading = job == Job.Submit ? await ((ISoundSession)session!).SubmitAsync(change!, ticket.Token).ConfigureAwait(false)
                 : job == Job.Check ? await ((ISoundSession)session!).CheckLinkAsync(ticket.Token).ConfigureAwait(false)
                 : job == Job.Curve ? await ((ISoundSession)session!).ReadCurveAsync(ticket.Token).ConfigureAwait(false)
@@ -116,31 +121,20 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
                 throw new DeviceException(Fault.Write);
 
             final = reading.Linked == true
-                ? new(Connection.Connected, id, reading, LastUpdatedAt: DateTimeOffset.UtcNow, Stale: false)
+                ? new(Connection.Connected, id, reading, LastUpdatedAt: DateTimeOffset.UtcNow, Stale: false, Session: opened)
                 : new(Connection.Unavailable, id, Error: reading.Issue != Fault.None ? reading.Issue :
                     reading.Linked == false ? Fault.LinkLost : Fault.LinkUnknown, Endpoints: reading.Sound);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            var error = ex switch
-            {
-                OperationCanceledException => Fault.Timeout,
-                DeviceException e => e.Fault,
-                UnauthorizedAccessException => Fault.Busy,
-                _ => job == Job.Write ? Fault.Write : Fault.Read
-            };
+            var error = FaultOf(ex, job == Job.Write ? Fault.Write : Fault.Read);
             // The session reports the listed faults only when nothing was written or a rollback is confirmed.
             if (job == Job.Submit && error is not (Fault.Restored or Fault.Invalid or Fault.Unsupported or Fault.Busy
                 or Fault.LinkLost or Fault.Denied or Fault.Removed or Fault.Wired or Fault.Multiple))
                 error = Fault.Uncertain;
             if (ex is not (DeviceException or OperationCanceledException or IOException or UnauthorizedAccessException))
                 Unexpected?.Invoke(ex.GetType().Name);
-            final = error switch
-            {
-                Fault.Removed => new(Error: error),
-                Fault.Busy => new(Connection.Unavailable, final.Identity, Error: error),
-                _ => new(Connection.Faulted, final.Identity, Error: error)
-            };
+            final = Failed(error, final.Identity);
             if (external.IsCancellationRequested)
             {
                 final = new();
@@ -176,6 +170,21 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
         // Sleep replaced this write. The new state cannot show how it ended, so the caller has to.
         if (superseded && job == Job.Submit && final.Error != Fault.None && !disposed) throw new DeviceException(final.Error);
     }
+
+    internal static Fault FaultOf(Exception error, Fault other = Fault.Read) => error switch
+    {
+        OperationCanceledException => Fault.Timeout,
+        DeviceException e => e.Fault,
+        UnauthorizedAccessException => Fault.Busy,
+        _ => other
+    };
+
+    internal static DeviceState Failed(Fault error, DeviceIdentity? identity) => error switch
+    {
+        Fault.Removed => new(Error: error),
+        Fault.Busy => new(Connection.Unavailable, identity, Error: error),
+        _ => new(Connection.Faulted, identity, Error: error)
+    };
 
     private static void Validate(Reading reading)
     {

@@ -198,7 +198,7 @@ try
     var restored = await store.LoadAsync("en");
     Check(restored.Recovered && restored.Data.Profiles.Single() == profile, "recover backup");
     await File.WriteAllTextAsync(file, """{"Schema":1,"Settings":{"Language":"en"}}""");
-    Check((await store.LoadAsync("ru")).Data is { Schema: 3, Settings.Language: "en", Profiles.Length: 0 }, "migration");
+    Check((await store.LoadAsync("ru")).Data is { Schema: 4, Settings.Language: "en", Profiles.Length: 0 }, "migration");
     await File.WriteAllTextAsync(file, """{"Schema":42}""");
     Check((await store.LoadAsync("ru")).ReadOnly, "future schema");
     try { await store.SaveAsync(data); throw new Exception("Future schema overwritten"); }
@@ -230,6 +230,8 @@ await CurveControllerChecks.RunAsync(Check);
 await CurveStoreChecks.RunAsync(Check);
 await EqualizerApoChecks.RunAsync(Check);
 await TransparencyStoreChecks.RunAsync(Check);
+await DeviceManagerChecks.RunAsync(Check);
+await DeviceStoreChecks.RunAsync(Check);
 Check(Cases.Failed.Count == 0, $"{Cases.Failed.Count} checks failed, first: {Cases.Failed.FirstOrDefault()}");
 Console.WriteLine($"All {passed} checks passed.");
 
@@ -276,7 +278,7 @@ sealed class SoundProbe : ISoundBackend, ISoundSession
     public TaskCompletionSource? CurveGate;
     public Reading? CurveResult;
     public Fault OnCancel; // How a cancelled write ends.
-    private Reading Now => new(true, new(Support.Supported), 83, Sound: Current);
+    private Reading Now => new(true, DeviceCapabilities.Of(Current, Current.Firmware == "1.5.3"), 83, Sound: Current);
     public Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token) =>
         Task.FromResult<IReadOnlyList<DeviceIdentity>>([new(1, 1, "test", "test", "model", "sound", Transport.UsbHid, 4)]);
     public Task<IDeviceSession> OpenAsync(DeviceIdentity device, CancellationToken token)

@@ -31,7 +31,7 @@ internal static class PresetChecks
 
     private static DeviceState Connected(Curve curve) => new(Connection.Connected,
         new(0x35D8, 0x0133, "Test", "Test", "test", "test", Transport.UsbHid, 4),
-        new(true, new(Support.Supported), 83, Sound: new("1.5.3", curve, false, true, new(true, 100, 0), OutputGain.High)),
+        new(true, Ui.Writable, 83, Sound: new("1.5.3", curve, false, true, new(true, 100, 0), OutputGain.High)),
         Stale: false);
 
     internal static void Run(Window window, Action<bool, string> check)

@@ -15,7 +15,7 @@ internal static class HostCurveChecks
     private sealed class Receiver : ISoundBackend, ISoundSession
     {
         public bool Gone;
-        private Reading Snapshot() => new(true, new(Support.Supported), 83, Sound: Ui.Headset(Ui.Make()));
+        private Reading Snapshot() => new(true, Ui.Can(Ui.Headset(Ui.Make())), 83, Sound: Ui.Headset(Ui.Make()));
         public Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token) =>
             Task.FromResult<IReadOnlyList<DeviceIdentity>>(Gone ? [] : [new(1, 1, "test", "test", "model", "curves", Transport.UsbHid, 4)]);
         public Task<IDeviceSession> OpenAsync(DeviceIdentity device, CancellationToken token) => Task.FromResult<IDeviceSession>(this);
@@ -35,7 +35,7 @@ internal static class HostCurveChecks
         public async Task OpenAsync(bool headset = true)
         {
             var store = new LocalStore(directory);
-            Host = new DesktopHost(window, store, await store.LoadAsync("en"), new LocalLog(directory), new Receiver { Gone = !headset });
+            Host = new DesktopHost(window, store, await store.LoadAsync("en"), new LocalLog(directory), Ui.Registry(new Receiver { Gone = !headset }));
             await Host.RefreshAsync();
         }
         public async Task RestartAsync(bool headset = true)

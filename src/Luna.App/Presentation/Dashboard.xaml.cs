@@ -33,7 +33,12 @@ public partial class Dashboard : UserControl
 
     private Sound? Live => !host.IsSimulator && host.State is { Status: Connection.Connected, Stale: false,
         Confirmed: { Linked: true, Sound: { } sound } } ? sound : null;
-    private bool CanChange => Live is { Editable: true } && !host.State.Saving && !applying;
+    private DeviceCapabilities Can => host.State.Confirmed?.Capabilities ?? new();
+    private bool Idle => Live != null && !host.State.Saving && !applying;
+    private bool CanChange => Idle && Can.Equalizer == Support.Supported;
+    // The connection whose values are on screen. Host.State may already belong to another device.
+    private DeviceTarget? target;
+    private bool ReadOnly => new[] { Can.Equalizer, Can.NoiseReduction, Can.Indicator, Can.Prompts, Can.Gain }.Contains(Support.Restricted);
 
     private readonly bool diagnostics;
     private bool syncingTone;
@@ -241,6 +246,7 @@ public partial class Dashboard : UserControl
 
             bool sim = host.IsSimulator;
             var sound = Live;
+            target = host.State.Target;
             bool hasEq = sound?.Eq != null;
             if (!sim && !hasEq && ProfileTab.IsChecked == true) DeviceTab.IsChecked = true;
             DeviceBar.Visibility = Physical.Visibility = Show(!sim);
@@ -249,7 +255,7 @@ public partial class Dashboard : UserControl
             Badge.Visibility = Show(sim);
             FitPlot();
             Editor.Sync(sim, translated);
-            if (!sim) Editor.LoadHardware(sound?.Eq, translated);
+            if (!sim) Editor.LoadHardware(sound?.Eq, translated, host.State.Identity?.InstanceId);
             SyncTone();
             DemoProfiles.Visibility = Show(sim);
             JsonProfiles.Visibility = Show(!sim);
@@ -344,10 +350,10 @@ public partial class Dashboard : UserControl
         Indicator.IsChecked = sound?.Led == true;
         Prompts.IsChecked = sound?.Prompts?.Enabled == true;
         Output.SelectedIndex = sound?.Gain is { } gain ? (int)gain : -1;
-        Enc.IsEnabled = CanChange && sound?.Enc != null;
-        Indicator.IsEnabled = CanChange && sound?.Led != null;
-        Prompts.IsEnabled = CanChange && sound?.Prompts != null;
-        Output.IsEnabled = CanChange && sound?.Gain is OutputGain.High or OutputGain.Mid;
+        Enc.IsEnabled = Idle && Can.NoiseReduction == Support.Supported;
+        Indicator.IsEnabled = Idle && Can.Indicator == Support.Supported;
+        Prompts.IsEnabled = Idle && Can.Prompts == Support.Supported;
+        Output.IsEnabled = Idle && Can.Gain == Support.Supported;
         ImportEq.IsEnabled = Editor.IsEnabled;
         ExportEq.IsEnabled = sound?.Eq != null;
         SaveCurve.IsEnabled = CanSaveCurve();
@@ -356,7 +362,7 @@ public partial class Dashboard : UserControl
 
         MicInfo.Text = T(sim ? "MicDemo" : sound == null ? "MicOffline" : sound.Enc == null ? "MicUnknown" : "MicHelp");
         Firmware.Text = sound == null ? "" : T("FirmwareLabel") + " " + (sound.Firmware ?? "—") +
-            (sound.Editable ? "" : " · " + T("ReadOnlyFirmware"));
+            (ReadOnly ? " · " + T("ReadOnlyFirmware") : "");
         Firmware.Visibility = Show(sound != null);
         ShowLevel(Playback, "PlaybackLevel", (sound ?? endpoints)?.Playback);
         ShowLevel(MicLevel, "MicrophoneLevel", (sound ?? endpoints)?.Microphone);
@@ -495,9 +501,12 @@ public partial class Dashboard : UserControl
         }
     }
 
-    private async Task SubmitAsync(Func<Sound, Change> create)
+    private Task SubmitAsync(Func<Sound, Change> create) => SubmitAsync(create, target);
+
+    private async Task SubmitAsync(Func<Sound, Change> create, DeviceTarget? target)
     {
-        if (!CanChange || Live is not { } sound)
+        if (!Idle || Live is not { } sound || create(sound) with { Target = target } is not { } change ||
+            change.In(Can) != Support.Supported)
         {
             Render();
             return;
@@ -509,13 +518,12 @@ public partial class Dashboard : UserControl
         {
             await RunAsync(async () =>
             {
-                var change = create(sound);
                 try { await host.SubmitAsync(change); }
                 catch (DeviceException e) when (e.Fault == Fault.Changed && change is SetCurve wanted)
                 {
                     // Show the curve found in the headset first, then offer the wanted one as a draft.
                     Render();
-                    Editor.Stage(wanted.Value);
+                    if (change.Target?.InstanceId == this.target?.InstanceId) Editor.Stage(wanted.Value);
                 }
                 catch (DeviceException e) when (e.Fault is Fault.Restored or Fault.Uncertain) { interrupted = true; }
             });
@@ -542,12 +550,14 @@ public partial class Dashboard : UserControl
         if (updating || Output.SelectedIndex < 0) return;
         var next = (OutputGain)Output.SelectedIndex;
         if (next == Live?.Gain) return;
+        // The question lets other events through, so the answer counts only for the device it was asked about.
+        var asked = target;
         if (next == OutputGain.High && !Confirm(T("GainLabel"), T("ConfirmGain")))
         {
             Render();
             return;
         }
-        await SubmitAsync(sound => new SetGain(sound, next));
+        await SubmitAsync(sound => new SetGain(sound, next), asked);
     }
 
     private async void ProfileFile(object sender, RoutedEventArgs e)

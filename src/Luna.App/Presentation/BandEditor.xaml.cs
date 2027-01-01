@@ -54,6 +54,7 @@ public partial class BandEditor : UserControl
     private Snapshot Capture() => new((Marker[])Plot.Points.Clone(), Plot.Active, Plot.Preamp, auto);
 
     private Curve? source;
+    private string? owner;
     private bool loading, auto;
     internal event Action<Curve>? Submit;
     internal Curve ToCurve()
@@ -68,8 +69,18 @@ public partial class BandEditor : UserControl
     private static Marker[] Convert(Curve curve) => curve.Bands.Select(b =>
         new Marker(b.Hertz, b.Gain, b.Quality, true, b.Shape)).ToArray();
 
-    internal void LoadHardware(Curve? curve, bool translated)
+    internal void LoadHardware(Curve? curve, bool translated, string? device)
     {
+        // A draft and its history belong to one device, also if the next one holds the same curve.
+        if (device != null && device != owner)
+        {
+            if (owner != null)
+            {
+                Forget();
+                Attach(null);
+            }
+            owner = device;
+        }
         // A missing or equal readback keeps the unsaved draft. Only a different curve replaces it.
         curve ??= source;
         if (curve == null) return;

@@ -34,7 +34,7 @@ internal static class WiredChecks
         var cable = new DeviceState(Connection.Unavailable, Identity(1), Error: Fault.Wired);
         var bands = new[] { 31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 }
             .Select(hz => new Filter(Shape.Peak, hz, 1, 0)).ToArray();
-        var dongle = new DeviceState(Connection.Connected, Identity(4), new(true, new(Support.Supported), 83,
+        var dongle = new DeviceState(Connection.Connected, Identity(4), new(true, Ui.Writable, 83,
             Sound: new("1.5.3", new([.. bands], 0), false, true, new(true, 100, 0), OutputGain.High)), Stale: false);
 
         check(Words.Keys.Contains("Wired") && Words.Keys.Contains("WiredHelp"), "cable texts exist");

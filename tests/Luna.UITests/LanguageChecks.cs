@@ -35,7 +35,7 @@ internal static class LanguageChecks
 
     private static DeviceState Connected(Curve curve) => new(Connection.Connected,
         new(0x35D8, 0x0133, "Test", "Test", "test", "test", Transport.UsbHid, 4),
-        new(true, new(Support.Supported), 83, Sound: new("1.5.3", curve, false, true, new(true, 100, 0), OutputGain.High,
+        new(true, Ui.Writable, 83, Sound: new("1.5.3", curve, false, true, new(true, 100, 0), OutputGain.High,
             new AudioLevel(0.5f, false), new AudioLevel(0.25f, true))), Stale: false);
 
     private static void Dictionary(Action<bool, string> check)

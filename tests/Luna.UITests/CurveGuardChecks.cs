@@ -35,7 +35,7 @@ internal static class CurveGuardChecks
         public Fault CurveFault, CurveIssue, SubmitFault;
         public int Opens, Curves, Submits;
 
-        private Reading Snapshot() => new(true, new(Support.Supported), 83, Sound: Shown);
+        private Reading Snapshot() => new(true, Ui.Can(Shown), 83, Sound: Shown);
         public Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token) =>
             Task.FromResult<IReadOnlyList<DeviceIdentity>>([new(1, 1, "test", "test", "model", "guard", Transport.UsbHid, 4)]);
         public Task<IDeviceSession> OpenAsync(DeviceIdentity device, CancellationToken token)
@@ -141,7 +141,7 @@ internal static class CurveGuardChecks
             } : new Window();
             var store = new LocalStore(folder.FullName);
             var headset = new Headset();
-            var host = new DesktopHost(window, store, await store.LoadAsync("en"), new LocalLog(folder.FullName), headset);
+            var host = new DesktopHost(window, store, await store.LoadAsync("en"), new LocalLog(folder.FullName), Ui.Registry(headset));
             var rig = new Rig(host, headset, window, folder);
             rigs.Add(rig);
             await host.RefreshAsync();
@@ -170,7 +170,7 @@ internal static class CurveGuardChecks
                 {
                     var rig = await ConnectAsync();
                     await rig.Host.VerifyCurveAsync();
-                    var outcome = await Outcome(rig.Host.SubmitAsync(new SetCurve(rig.Sound, Make(-2))));
+                    var outcome = await Outcome(rig.Host.SendAsync(new SetCurve(rig.Sound, Make(-2))));
                     expect(rig.Device.Curves == 0 && outcome == Fault.None && rig.Device.Submits == 1 && !rig.Host.CurveChanged,
                         "a curve just read is neither checked nor read again before a write");
                 });
@@ -181,10 +181,10 @@ internal static class CurveGuardChecks
                         var rig = await ConnectAsync();
                         var old = rig.Sound;
                         rig.Device.SubmitFault = fault;
-                        await Outcome(rig.Host.SubmitAsync(new SetCurve(old, Make(-2))));
+                        await Outcome(rig.Host.SendAsync(new SetCurve(old, Make(-2))));
                         expect(rig.Host.State.Status != Connection.Connected && rig.Host.State.Confirmed == null,
                             $"a write ending {fault} leaves no confirmed curve");
-                        await Outcome(rig.Host.SubmitAsync(new SetCurve(old, Make(-2))));
+                        await Outcome(rig.Host.SendAsync(new SetCurve(old, Make(-2))));
                         rig.Device.SubmitFault = Fault.None;
                         await rig.Host.RefreshAsync();
                         expect(rig.Host.State.Status == Connection.Connected && rig.Device.Submits == 1 &&
@@ -194,7 +194,7 @@ internal static class CurveGuardChecks
                 // Halfway: a write and a link check. Only the write confirms the curve again.
                 await Task.Delay(TimeSpan.FromSeconds(3));
                 var written = aged[0];
-                await Case("write while fresh", async () => await written.Host.SubmitAsync(new SetCurve(written.Sound, Make(-2))));
+                await Case("write while fresh", async () => await written.Host.SendAsync(new SetCurve(written.Sound, Make(-2))));
                 var linkOnly = aged[1];
                 await Case("link check", async () => await linkOnly.Host.DevicesChangedAsync());
                 var rest = TimeSpan.FromSeconds(5.2) - clock.Elapsed;
@@ -229,7 +229,7 @@ internal static class CurveGuardChecks
                     await rig.Host.VerifyCurveAsync();
                     expect(rig.Host.CurveChanged && Same(rig.Sound.Eq, Make(-3)) && rig.Device.Submits == 0,
                         "a curve changed elsewhere is shown and reported");
-                    await rig.Host.SubmitAsync(new SetLed(rig.Sound, false));
+                    await rig.Host.SendAsync(new SetLed(rig.Sound, false));
                     expect(rig.Host.CurveChanged && rig.Device.Submits == 1, "another setting keeps the report");
                     await rig.Host.RefreshAsync();
                     expect(!rig.Host.CurveChanged, "an explicit refresh clears the report");
@@ -240,12 +240,12 @@ internal static class CurveGuardChecks
                     var rig = aged[4];
                     var old = rig.Sound;
                     rig.Device.Device = NewSound(Make(-3, 2));
-                    var outcome = await Outcome(rig.Host.SubmitAsync(new SetCurve(old, Make(-2))));
+                    var outcome = await Outcome(rig.Host.SendAsync(new SetCurve(old, Make(-2))));
                     expect(outcome == Fault.Changed && rig.Device.Submits == 0 && Same(rig.Device.Device.Eq, Make(-3, 2)),
                         "a curve changed elsewhere is not overwritten");
                     expect(rig.Host.State is { Status: Connection.Connected, Error: Fault.None, Saving: false, Stale: false } &&
                         Same(rig.Sound.Eq, Make(-3, 2)) && rig.Host.CurveChanged, "the new curve is shown, still connected");
-                    outcome = await Outcome(rig.Host.SubmitAsync(new SetCurve(rig.Sound, Make(-2))));
+                    outcome = await Outcome(rig.Host.SendAsync(new SetCurve(rig.Sound, Make(-2))));
                     expect(outcome == Fault.None && rig.Device.Submits == 1 && Same(rig.Device.Device.Eq, Make(-2)) &&
                         !rig.Host.CurveChanged && rig.Device.Curves == 1, "a write after seeing the change goes through");
                 });
@@ -253,7 +253,7 @@ internal static class CurveGuardChecks
                 await Case("write over no change", async () =>
                 {
                     var rig = aged[5];
-                    var outcome = await Outcome(rig.Host.SubmitAsync(new SetCurve(rig.Sound, Make(-2))));
+                    var outcome = await Outcome(rig.Host.SendAsync(new SetCurve(rig.Sound, Make(-2))));
                     expect(outcome == Fault.None && rig.Device.Curves == 1 && rig.Device.Submits == 1 && !rig.Host.CurveChanged,
                         "an old unchanged curve is read once and then written");
                 });
@@ -262,10 +262,10 @@ internal static class CurveGuardChecks
                 {
                     var rig = aged[6];
                     rig.Device.Device = NewSound(Make(-3));
-                    await rig.Host.SubmitAsync(new SetEnc(rig.Sound, true));
-                    await rig.Host.SubmitAsync(new SetLed(rig.Sound, false));
-                    await rig.Host.SubmitAsync(new SetVoice(rig.Sound, false));
-                    await rig.Host.SubmitAsync(new SetGain(rig.Sound, OutputGain.Mid));
+                    await rig.Host.SendAsync(new SetEnc(rig.Sound, true));
+                    await rig.Host.SendAsync(new SetLed(rig.Sound, false));
+                    await rig.Host.SendAsync(new SetVoice(rig.Sound, false));
+                    await rig.Host.SendAsync(new SetGain(rig.Sound, OutputGain.Mid));
                     expect(rig.Device.Curves == 0 && rig.Device.Submits == 4 && !rig.Host.CurveChanged,
                         "other settings cause no curve read");
                 });
@@ -277,7 +277,7 @@ internal static class CurveGuardChecks
                     rig.Device.CurveGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     var verify = rig.Host.VerifyCurveAsync();
                     await rig.Device.CurveStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
-                    var submit = Outcome(rig.Host.SubmitAsync(new SetCurve(old, Make(-2))));
+                    var submit = Outcome(rig.Host.SendAsync(new SetCurve(old, Make(-2))));
                     await Task.Delay(50);
                     bool waited = !submit.IsCompleted && rig.Device.Submits == 0;
                     rig.Device.Device = NewSound(Make(-3));
@@ -292,7 +292,7 @@ internal static class CurveGuardChecks
                 {
                     var rig = aged[8];
                     rig.Device.CurveIssue = Fault.Timeout;
-                    var outcome = await Outcome(rig.Host.SubmitAsync(new SetCurve(rig.Sound, Make(-2))));
+                    var outcome = await Outcome(rig.Host.SendAsync(new SetCurve(rig.Sound, Make(-2))));
                     expect(rig.Device.Curves == 1 && rig.Device.Submits == 0 && outcome != Fault.None &&
                         rig.Host.State.Status != Connection.Connected && rig.Host.State.Confirmed == null,
                         "a failed check before a write stops it");
@@ -302,7 +302,7 @@ internal static class CurveGuardChecks
                 {
                     var rig = aged[9];
                     rig.Device.CurveFault = Fault.Removed;
-                    var outcome = await Outcome(rig.Host.SubmitAsync(new SetCurve(rig.Sound, Make(-2))));
+                    var outcome = await Outcome(rig.Host.SendAsync(new SetCurve(rig.Sound, Make(-2))));
                     expect(rig.Device.Curves == 1 && rig.Device.Submits == 0 && outcome != Fault.None &&
                         rig.Host.State.Confirmed == null, "removal during the check before a write stops it");
                 });
@@ -313,7 +313,7 @@ internal static class CurveGuardChecks
                     rig.Device.Device = NewSound(Make(-3));
                     await rig.Host.VerifyCurveAsync();
                     bool reported = rig.Host.CurveChanged;
-                    var outcome = await Outcome(rig.Host.SubmitAsync(new SetCurve(rig.Sound, Make(-2))));
+                    var outcome = await Outcome(rig.Host.SendAsync(new SetCurve(rig.Sound, Make(-2))));
                     expect(reported && outcome == Fault.None && !rig.Host.CurveChanged && rig.Device.Curves == 1,
                         "a successful curve write clears the report");
                 });
@@ -326,7 +326,7 @@ internal static class CurveGuardChecks
                     await rig.Host.VerifyCurveAsync();
                     expect(rig.Host.State.Status == Connection.Connected && rig.Sound.Eq == null && rig.Host.CurveChanged,
                         "a check that finds a curve Luna cannot show reports a change");
-                    await Outcome(rig.Host.SubmitAsync(new SetCurve(old, Make(-2))));
+                    await Outcome(rig.Host.SendAsync(new SetCurve(old, Make(-2))));
                     expect(rig.Device.Submits == 0 && rig.Device.Device.Eq == null, "a curve Luna cannot show is not overwritten");
                 });
 
@@ -385,7 +385,7 @@ internal static class CurveGuardChecks
                             new DispatcherSynchronizationContext(dispatcher, DispatcherPriority.Send));
                         var verify = rig.Host.VerifyCurveAsync();
                         SynchronizationContext.SetSynchronizationContext(context);
-                        var submit = Outcome(rig.Host.SubmitAsync(new SetCurve(old, Make(-2))));
+                        var submit = Outcome(rig.Host.SendAsync(new SetCurve(old, Make(-2))));
                         if (changes) rig.Device.Device = NewSound(Make(-3));
                         rig.Device.LinkGate.SetResult();
                         Thread.Sleep(50); // Both continuations are queued before either runs.
@@ -410,7 +410,7 @@ internal static class CurveGuardChecks
                         if (end == "sleep")
                         {
                             rig.Device.SubmitGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                            var submit = Outcome(rig.Host.SubmitAsync(new SetCurve(rig.Sound, Make(-2))));
+                            var submit = Outcome(rig.Host.SendAsync(new SetCurve(rig.Sound, Make(-2))));
                             await rig.Device.SubmitStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
                             await rig.Host.PowerAsync(true);
                             await submit;
@@ -419,7 +419,7 @@ internal static class CurveGuardChecks
                         else
                         {
                             rig.Device.SubmitFault = end == "Removed" ? Fault.Removed : Fault.Uncertain;
-                            await Outcome(rig.Host.SubmitAsync(new SetCurve(rig.Sound, Make(-2))));
+                            await Outcome(rig.Host.SendAsync(new SetCurve(rig.Sound, Make(-2))));
                             // After an unknown result only resume or an explicit refresh scans again.
                             if (end == "Removed") await rig.Host.DevicesChangedAsync();
                             else
@@ -437,7 +437,7 @@ internal static class CurveGuardChecks
                 {
                     var rig = aged[16];
                     rig.Device.CurveFault = Fault.Removed;
-                    await Outcome(rig.Host.SubmitAsync(new SetCurve(rig.Sound, Make(-2))));
+                    await Outcome(rig.Host.SendAsync(new SetCurve(rig.Sound, Make(-2))));
                     rig.Device.CurveFault = Fault.None;
                     rig.Device.Device = NewSound(Make(-3));
                     await rig.Host.DevicesChangedAsync();
@@ -459,7 +459,7 @@ internal static class CurveGuardChecks
                         rig.Window.Show();
                         rig.Device.SubmitFault = fault;
                         rig.Device.Left = NewSound(Make(-3, 2));
-                        await Outcome(rig.Host.SubmitAsync(new SetCurve(rig.Sound, Make(-2))));
+                        await Outcome(rig.Host.SendAsync(new SetCurve(rig.Sound, Make(-2))));
                         rig.Device.SubmitFault = Fault.None;
                         await rig.Host.DevicesChangedAsync();
                         await Task.Delay(50);
@@ -483,7 +483,7 @@ internal static class CurveGuardChecks
                         await rig.Host.VerifyCurveAsync();
                         bool reported = rig.Host.CurveChanged;
                         rig.Device.SubmitFault = fault;
-                        await Outcome(rig.Host.SubmitAsync(new SetCurve(rig.Sound, Make(-2))));
+                        await Outcome(rig.Host.SendAsync(new SetCurve(rig.Sound, Make(-2))));
                         rig.Device.SubmitFault = Fault.None;
                         await rig.Host.DevicesChangedAsync();
                         await Task.Delay(50);
@@ -543,7 +543,7 @@ internal static class CurveGuardChecks
         void Publish(DeviceState state) { host.Publish(state); Flush(); }
         DeviceState Connected(Sound sound) => new(Connection.Connected,
             new(0x35D8, 0x0133, "Test", "Test", "test", "test", Transport.UsbHid, 4),
-            new(true, new(Support.Supported), 83, Sound: sound), Stale: false);
+            new(true, Ui.Can(sound), 83, Sound: sound), Stale: false);
         void Load(Curve curve)
         {
             host.CurveChanged = false;

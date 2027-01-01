@@ -9,6 +9,9 @@ public enum UpdateResult { Unchanged, Applied, Restored, Uncertain }
 /// An uncertain outcome requires a fresh read. Never retry a change automatically.</summary>
 internal static class Gm01Configuration
 {
+    /// <summary>The only version that writes were verified on.</summary>
+    internal const string Firmware = "1.5.3";
+
     private static async Task SendAsync(Stream io, byte[] frame, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -55,7 +58,7 @@ internal static class Gm01Configuration
     private static async Task<Gm01Reader> StartAsync(Stream stream, CancellationToken ct)
     {
         var reader = new Gm01Reader(stream, ct, null);
-        if (await reader.FirmwareAsync().ConfigureAwait(false) != "1.5.3")
+        if (await reader.FirmwareAsync().ConfigureAwait(false) != Firmware)
             throw new DeviceException(Fault.Unsupported);
         return reader;
     }

@@ -5,6 +5,8 @@ namespace Luna.Simulator;
 public sealed class SimulatedDevice : IDeviceBackend
 {
     public static DeviceIdentity Identity { get; } = new(0, 0, "Luna", "GM01 Pro", "sim.gm01", "sim-01", Transport.Simulation, 0);
+    public static DeviceModel Model { get; } = new(Identity.ModelId, Identity.Manufacturer, Identity.ProductName, DeviceKind.Headset);
+    public DeviceRegistry Registry() => new([new(Model, this)]);
     public Scenario Scenario { get; set; }
     private int level = 40;
 

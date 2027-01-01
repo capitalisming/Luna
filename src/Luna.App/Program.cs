@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -24,7 +26,9 @@ internal static class Program
         var watch = Stopwatch.StartNew();
         bool simulator = args.Contains("--simulator");
         bool probe = args.Contains("--measure") || args.Contains("--smoke");
-        var key = @"Local\Luna.MoonAudio.41f6b4" + (probe ? ".Probe" : "");
+        // Probes keep their data in the working directory, so only those that share one exclude each other.
+        var key = @"Local\Luna.MoonAudio.41f6b4" + (probe ? ".Probe." + Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(Environment.CurrentDirectory.ToUpperInvariant())), 0, 8) : "");
         using var instance = Instance.Open(key);
         if (instance is not { First: true })
         {
@@ -54,9 +58,9 @@ internal static class Program
             {
                 var result = await Task.Run(() => store.LoadAsync(Preferences.LanguageOf(CultureInfo.CurrentUICulture)));
                 if (probe) result = new(new(new("ru", Theme.Dark), []), false, false);
-                IDeviceBackend backend = simulator ? new SimulatedDevice
-                    { Scenario = args.Contains("--absent") ? Scenario.Absent : Scenario.Normal } : new LiveBackend();
-                var host = new DesktopHost(window, store, result, log, backend);
+                var registry = simulator ? new SimulatedDevice
+                    { Scenario = args.Contains("--absent") ? Scenario.Absent : Scenario.Normal }.Registry() : MoondropDevices.Registry();
+                var host = new DesktopHost(window, store, result, log, registry);
                 var shell = new Shell(window, host);
                 shell.Start(instance.Wake);
                 var discovery = Stopwatch.StartNew();
@@ -106,6 +110,7 @@ internal sealed class Shell(Window window, DesktopHost host)
 {
     private readonly Forms.NotifyIcon tray = new();
     private BatteryAlert battery = new();
+    private string? watched;
     private Dashboard? dashboard;
     private TrayPopup? popup;
     private readonly DispatcherTimer changes = new() { Interval = TimeSpan.FromMilliseconds(280) };
@@ -186,11 +191,20 @@ internal sealed class Shell(Window window, DesktopHost host)
         if (!state.Stale && state.Confirmed?.BatteryPercent is int percent) label += $" · {percent}%";
         if (label.Length > 120) label = label[..119] + "…";
         if (tray.Text != label) tray.Text = label;
-        if (!host.Settings.LowBattery) battery = new();
-        else if (!host.IsSimulator && state is { Status: Connection.Connected, Stale: false } &&
-            battery.Next(state.Confirmed?.BatteryPercent) != null)
-            tray.ShowBalloonTip(0, "GM01 Pro", string.Format(CultureInfo.CurrentCulture, T("BatteryLow"), state.Confirmed!.BatteryPercent), Forms.ToolTipIcon.None);
+        var alerts = host.Alerts;
+        if (alerts is { LowBattery: false }) battery = new();
+        else if (alerts is { } active && !host.IsSimulator && state is { Status: Connection.Connected, Stale: false } &&
+            Watch(active.Id).Next(state.Confirmed?.BatteryPercent) != null)
+            tray.ShowBalloonTip(0, active.Name, string.Format(CultureInfo.CurrentCulture, T("BatteryLow"), state.Confirmed!.BatteryPercent), Forms.ToolTipIcon.None);
         if (popup is { IsOpen: true }) dashboard!.RefreshTrayPanel();
+    }
+
+    // Another device starts with its own alert. A short loss of the link does not repeat one.
+    private BatteryAlert Watch(string device)
+    {
+        if (watched != device) battery = new();
+        watched = device;
+        return battery;
     }
 
     public void Attach(Dashboard view) => dashboard = view;
