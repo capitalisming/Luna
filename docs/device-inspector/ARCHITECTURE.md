@@ -61,7 +61,7 @@ audio devices that Luna does not control, for `DeviceRegistry`. The list does no
 `known-devices.json` holds research facts: IDs, names, a control family, evidence, sources and the date. It contains no commands.
 Support comes only from a verified adapter in `Luna.Devices.Moondrop`. A test fails if an entry claims support without hardware evidence.
 
-The IDs alone do not make a device supported. A GM01 Pro must also have revision 0100, four HID collections on one interface and exactly one
+The IDs alone do not make a device supported. A GM01 Pro must also have revision 0100, four HID collections on interface 3 and exactly one
 control collection with reports 4B and 54, as `BatteryProbe` requires. With another layout the report says `research` with the limitation
 `controlLayoutDiffers`, and the device stays in the list of devices that Luna does not control.
 The headset itself on a USB cable gets the same report but is not listed: the adapter already explains it.
