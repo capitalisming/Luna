@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "lunaVersion": "0.3.0",
+  "origin": "synthetic",
+  "device": {
+    "manufacturer": null,
+    "model": null,
+    "category": "unknown",
+    "transport": "bluetooth",
+    "identifiedBy": "none",
+    "lunaSupport": "unknown"
+  },
+  "usb": {
+    "status": "notApplicable",
+    "vendorId": null,
+    "productId": null,
+    "revision": null,
+    "deviceClass": null,
+    "deviceSubclass": null,
+    "deviceProtocol": null,
+    "interfaces": []
+  },
+  "hid": {
+    "status": "notApplicable",
+    "collections": []
+  },
+  "bluetooth": {
+    "status": "partial",
+    "classic": true,
+    "lowEnergy": true,
+    "knownServices": [
+      {
+        "uuid": "00001101-0000-1000-8000-00805f9b34fb",
+        "name": "Serial Port"
+      },
+      {
+        "uuid": "0000110b-0000-1000-8000-00805f9b34fb",
+        "name": "Audio Sink"
+      },
+      {
+        "uuid": "0000111e-0000-1000-8000-00805f9b34fb",
+        "name": "Hands-Free"
+      },
+      {
+        "uuid": "0000180f-0000-1000-8000-00805f9b34fb",
+        "name": "Battery"
+      }
+    ],
+    "unlistedServiceCount": 1
+  },
+  "audio": {
+    "status": "complete",
+    "usbAudioClass": null,
+    "endpoints": [
+      {
+        "direction": "playback",
+        "state": "active",
+        "form": "headphones"
+      }
+    ]
+  },
+  "firmwareCompatibility": {
+    "status": "unavailable",
+    "versionsKnownToLuna": []
+  },
+  "diagnosticLimitations": [
+    {
+      "section": "device",
+      "reason": "modelNotIdentified"
+    },
+    {
+      "section": "bluetooth",
+      "reason": "servicesFromWindowsCache"
+    },
+    {
+      "section": "firmware",
+      "reason": "firmwareNotRead"
+    }
+  ],
+  "evidence": [
+    {
+      "section": "bluetooth",
+      "source": "windowsPnpProperties"
+    },
+    {
+      "section": "audio",
+      "source": "windowsAudioEndpoints"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using Luna.Core;
 
 namespace Luna.Devices.Moondrop;
@@ -22,12 +23,17 @@ internal static class Gm01Configuration
     }
 
     // Curve writes are paced like the vendor app. The readback catches a lost one.
+    private static readonly TimeSpan CurvePause = TimeSpan.FromMilliseconds(25);
+
     private static async Task SendCurveAsync(Stream io, byte[] frame, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(2000);
         await io.WriteAsync(frame, limit.Token).ConfigureAwait(false);
-        await Task.Delay(25, limit.Token).ConfigureAwait(false);
+        long sent = Stopwatch.GetTimestamp();
+        // Task.Delay can end a few milliseconds early.
+        while (CurvePause - Stopwatch.GetElapsedTime(sent) is var left && left > TimeSpan.Zero)
+            await Task.Delay((int)Math.Ceiling(left.TotalMilliseconds), limit.Token).ConfigureAwait(false);
     }
 
     private static byte[] Encode(DspSnapshot profile, int index)

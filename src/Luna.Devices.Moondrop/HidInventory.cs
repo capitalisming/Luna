@@ -54,11 +54,16 @@ internal static partial class HidInventory
     }
 
     /// <summary>The physical device that a node belongs to, as Windows groups it.</summary>
-    internal static Guid ContainerOf(uint node)
+    internal static Guid ContainerOf(uint node) => FindContainer(node) ?? throw new DeviceException(Fault.Read);
+
+    /// <summary>Null if the node no longer exists.</summary>
+    internal static Guid? FindContainer(uint node)
     {
         var guid = new byte[16];
         uint size = 16;
-        CheckResult(CM_Get_DevNode_PropertyW(node, in ContainerId, out var type, guid, ref size, 0));
+        var result = CM_Get_DevNode_PropertyW(node, in ContainerId, out var type, guid, ref size, 0);
+        if (Removed(result)) return null;
+        CheckResult(result);
         return size == 16 && type == 13 && new Guid(guid) is var id && id != Guid.Empty ? id : throw new DeviceException(Fault.Invalid);
     }
 
