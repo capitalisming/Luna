@@ -4,7 +4,7 @@ Build Luna.sln in Release first. Tests are executable projects with nonzero fail
 
 | Scope | Command | Result on development host |
 | --- | --- | --- |
-| Core and integration | dotnet run --project tests/Luna.Tests -c Release --no-build | 281 checks passed |
+| Core and integration | dotnet run --project tests/Luna.Tests -c Release --no-build | 283 checks passed |
 | Hardware protocol fixtures | dotnet run --project tests/Luna.HardwareTests -c Release --no-build -- --offline | Software only, no receiver needed |
 | Desktop hardware references | dotnet run --project tests/Luna.Tests -c Release --no-build -- --desktop-boundary src/Luna.App/bin/Release/net11.0-windows/Luna.dll | Only MoondropDevices.Registry, SoundProfiles and response math may be referenced |
 | Offscreen WPF controls, interactive desktop | dotnet run --project tests/Luna.UITests -c Release --no-build | 620 checks passed |

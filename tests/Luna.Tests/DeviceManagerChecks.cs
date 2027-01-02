@@ -22,6 +22,7 @@ internal static class DeviceManagerChecks
         public readonly List<Change> Changes = [];
         /// <summary>A failure that the session finds before it notices that the unit is another one.</summary>
         public Fault SubmitFails;
+        public bool CloseFails;
         public void Replace(string key) => Identity = Identity with { StableKey = key };
     }
 
@@ -86,7 +87,7 @@ internal static class DeviceManagerChecks
         {
             if (!closed) Interlocked.Decrement(ref unit.Open);
             closed = true;
-            return ValueTask.CompletedTask;
+            return unit.CloseFails ? ValueTask.FromException(new IOException("close")) : ValueTask.CompletedTask;
         }
     }
 
@@ -533,6 +534,15 @@ internal static class DeviceManagerChecks
                     Require(told == outcome.ToString(), told);
                 });
         }
+
+        foreach (var outcome in new[] { Fault.Restored, Fault.Uncertain })
+            await Case($"the outcome {outcome} is not replaced by a session that fails to close", async () =>
+            {
+                var unit = new Unit("a") { SubmitFails = outcome, CloseFails = true };
+                await using var manager = await StartAsync(new(unit));
+                await manager.Active!.SubmitAsync(Enc(manager.Active));
+                Require(manager.State.Error == outcome, manager.State.ToString());
+            });
 
         // REV-002. Windows can give another unit in the same port the same InstanceId.
         await Case("another unit under the same id gets its own session after the old one is closed", async () =>
