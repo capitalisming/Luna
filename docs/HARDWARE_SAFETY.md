@@ -74,6 +74,9 @@ session as the app. It read everything in 2.7 s, set the 31 Hz band from 0 to -0
 both confirmed by readback. A new connection then read every setting as before. The packaged window connected three times and came back
 after a simulated sleep message, reading only. Not tried: two receivers, unplugging during use, real sleep, and the other settings.
 
+The same trial was repeated that evening after the handling of cancelled changes and replaced units was corrected: the change took
+2.3 s, the way back 2.1 s, and a new connection read every setting as before. The packaged window connected three times out of three.
+
 Interrupted write of 0.3.0 on 2027-01-01, same unit, with the owner's consent, tried once. The receiver was removed right
 after Games was chosen. Luna reported an unknown result 42 ms after Windows lost the receiver. It kept that message and
 repeated nothing while the receiver was back for 22 s and removed again. After Refresh the headset held the complete
