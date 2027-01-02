@@ -113,6 +113,13 @@ internal static class DeviceSwitchChecks
                 Require(saved.Data.Window?.Width == 913, "not saved: " + saved.Data);
                 stuck.Opening.SetException(new DeviceException(Fault.Removed));
                 await Outcome(search);
+                // The exit that was not waited for ends now and writes its last log line. Until then the file is in use.
+                string log = System.IO.Path.Combine(folder.FullName, "events.log");
+                await UntilAsync(() =>
+                {
+                    try { using var file = new System.IO.StreamReader(System.IO.File.Open(log, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.None)); return file.ReadToEnd().Contains(" Exit"); }
+                    catch (System.IO.IOException) { return false; }
+                }, "the late exit ends");
             }
             finally { folder.Delete(true); }
         });

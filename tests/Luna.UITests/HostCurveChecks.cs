@@ -155,7 +155,14 @@ internal static class HostCurveChecks
         }));
         Case("the 129th curve is not stored", () => Scenario(async app =>
         {
-            for (int i = 0; i < 128; i++) await app.Host.SaveCurveAsync("Curve " + i, Ui.Make(-3));
+            // One save for the first 127. A slow disk needs seconds for as many separate ones.
+            await app.Host.StopAsync(null);
+            var store = new LocalStore(app.Directory);
+            var data = (await store.LoadAsync("en")).Data;
+            await store.SaveAsync(data with { Curves = [.. Enumerable.Range(0, 127).Select(i =>
+                new SavedCurve(Guid.NewGuid(), "Curve " + i, Ui.Make(-3), DateTimeOffset.UtcNow))] });
+            await app.OpenAsync();
+            await app.Host.SaveCurveAsync("Curve 127", Ui.Make(-3));
             Require(app.Host.Curves.Count == 128 && !app.Host.StorageError, $"{app.Host.Curves.Count} curves");
             await app.Host.SaveCurveAsync("One more", Ui.Make(-3));
             Require(app.Host.StorageError && app.Host.Curves.Count == 128, "129th accepted or not reported");
