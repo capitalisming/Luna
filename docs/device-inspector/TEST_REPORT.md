@@ -7,10 +7,13 @@
 | Build, warnings are errors | `dotnet build tests/Luna.InspectionTests -c Release` | Passed, 0 warnings |
 | Format | `dotnet format <project> --verify-no-changes` for both projects | Passed |
 | Offline tests on synthetic data | `dotnet run --project tests/Luna.InspectionTests -c Release` | 28 of 28 passed |
-| One attached GM01 Pro | `dotnet run --project tests/Luna.InspectionTests -c Release -- --inspect` | **Not run.** Waits for an agreed hardware window |
+| One attached GM01 Pro | `dotnet run --project tests/Luna.InspectionTests -c Release -- --inspect` | Completed 5 of 5 times: 194 ms, then 13 to 16 ms. Discovery 155 ms. Identified as supported, schema passed |
 
 The offline tests cover IDs, parsed HID capabilities, discovery, the control layout, the device list for the core, identical and unknown devices, missing data, failures, timeouts, removal, cancellation,
 parallel starts, both export formats, the schema, saving, privacy and the absence of device writes.
+
+The run read one receiver passively. Its four collections match [the known layout](../DEVICES.md). The [example report](examples/gm01-pro.example.md)
+was read through and holds no names, paths, serial numbers or instance IDs.
 
 ## A defect found beside the Inspector
 
@@ -34,8 +37,8 @@ Seven deliberate mistakes were made in copies of the code.
 
 ## Not tested
 
-- Real hardware, including the two claims that matter most on it: the collections match [the known layout](../DEVICES.md), and the example report holds no private data.
-- Bluetooth and audio code in `WindowsPlatform` against real devices. The offline tests replace this class.
+- Bluetooth code in `WindowsPlatform` against real devices. The offline tests replace this class.
+- The GM01 Pro headset on a cable, a receiver with another layout, and the longer curve pause on a headset.
 - Unplugging during an inspection, sleep, docks, two receivers.
 - Time and memory use.
 - Any MOONDROP product other than GM01 Pro.
