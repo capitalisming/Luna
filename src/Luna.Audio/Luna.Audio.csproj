@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Luna.AudioTests" />
+    <InternalsVisibleTo Include="Luna.Devices.Moondrop" />
+    <ProjectReference Include="../Luna.Core/Luna.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -27,12 +27,11 @@ internal static class DesktopBoundary
             return metadata.GetString(type.Namespace) + "." + metadata.GetString(type.Name);
         }
 
-        static bool Math(string type) => type.StartsWith(Assembly + ".Audio.", StringComparison.Ordinal);
         static InvalidOperationException Unexpected(string name) =>
             new("Unexpected direct hardware API in desktop build: " + name);
 
         foreach (var handle in metadata.TypeReferences)
-            if (Imported(handle) is { } type && type != Models && type != Profiles && !Math(type))
+            if (Imported(handle) is { } type && type != Models && type != Profiles)
                 throw Unexpected(type);
 
         bool registryFound = false;
@@ -40,7 +39,7 @@ internal static class DesktopBoundary
         {
             var member = metadata.GetMemberReference(handle);
             if (member.Parent.Kind != HandleKind.TypeReference) continue;
-            if (Imported((TypeReferenceHandle)member.Parent) is not { } type || Math(type)) continue;
+            if (Imported((TypeReferenceHandle)member.Parent) is not { } type) continue;
 
             string name = metadata.GetString(member.Name);
             var signature = metadata.GetBlobReader(member.Signature);
@@ -54,6 +53,6 @@ internal static class DesktopBoundary
         }
 
         if (!registryFound) throw new InvalidOperationException("Missing the registry of supported models.");
-        Console.WriteLine("PASS desktop uses only the model registry, profile conversion and preview math.");
+        Console.WriteLine("PASS desktop uses only the model registry and profile conversion.");
     }
 }
