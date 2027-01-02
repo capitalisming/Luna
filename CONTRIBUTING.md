@@ -2,6 +2,8 @@
 
 Luna talks to real headphones, so a wrong report can change someone's hardware. Please read the [hardware rules](#hardware-rules) before touching device code. Everything else can be built and tested without a headset.
 
+No code needed: [helping as an owner](docs/COMMUNITY_TESTING.md) explains how to suggest a device, confirm a firmware or send a diagnostic report. Corrections to texts and translations are welcome too. The Chinese texts have not been reviewed by a native speaker.
+
 For a new device or firmware, open an issue with the device form first. Do the same before changing `Contracts.cs` or `IDashboardHost.cs`, since several projects depend on them.
 
 ## Build
@@ -46,7 +48,7 @@ Use the simulator for UI work. Check every language and both the light and dark 
 - I/O takes a `CancellationToken`. Nothing blocks the UI thread, and queues are bounded.
 - Do not hide faults in empty catches. Report device errors as `DeviceException` with a `Fault`.
 - Prefer the .NET base library to a new package.
-- `Luna.Core` has no platform dependencies. The simulator and the MOONDROP backend reference only Core. Presentation uses only `IDashboardHost`, Core, WPF, `Autostart` and `WindowMaterial`.
+- `Luna.Core` has no platform dependencies. The simulator and the MOONDROP backend reference only Core. A new model needs a backend and a line in the list of models, see [device contracts](docs/DEVICE_CONTRACTS.md). Presentation uses only `IDashboardHost`, Core, WPF, `Autostart` and `WindowMaterial`.
 - Unknown, unsupported, pending and stale are different states. Only a current readback over a live link confirms a setting.
 - No telemetry, online features or administrator rights.
 
