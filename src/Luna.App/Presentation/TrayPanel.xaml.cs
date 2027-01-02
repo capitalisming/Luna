@@ -31,6 +31,7 @@ public partial class TrayPanel : UserControl
         if (!Resources.MergedDictionaries.Contains(dashboard.Resources))
             Resources.MergedDictionaries.Add(dashboard.Resources);
         Mode.Text = (string)dashboard.FindResource(simulation ? "Simulation" : "Headset");
+        DeviceLabel.Text = dashboard.DeviceLabel.Text;
         Link.Text = dashboard.Status.Text;
         var names = tones.ToArray();
         if (!names.SequenceEqual(Tones.Children.Cast<Button>().Select(b => ((TextBlock)b.Content).Text)))

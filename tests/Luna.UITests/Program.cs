@@ -19,10 +19,16 @@ internal sealed class TestHost : IDashboardHost
     public IReadOnlyList<DeviceEntry> Devices { get; set; } = [];
     public List<string> Selected { get; } = [];
     public Task SelectDeviceAsync(string instanceId) { Selected.Add(instanceId); return Task.CompletedTask; }
-    public Task ConfigureDeviceAsync(string instanceId, string? name, bool? lowBattery) => Task.CompletedTask;
+    public List<(string Id, string? Name, bool? LowBattery)> DeviceSettings { get; } = [];
+    public Task ConfigureDeviceAsync(string instanceId, string? name, bool? lowBattery)
+    {
+        DeviceSettings.Add((instanceId, name, lowBattery));
+        return Task.CompletedTask;
+    }
     public IReadOnlyList<UnknownDevice> Unknown { get; set; } = [];
-    public Task<IReadOnlyList<UnknownDevice>> InspectAsync() => Task.FromResult(Unknown);
     public Luna.Devices.Inspection.IDiagnosticInspector? Diagnostics { get; set; }
+    public Func<Task<IReadOnlyList<UnknownDevice>>>? Inspecting { get; set; }
+    public Task<IReadOnlyList<UnknownDevice>> InspectAsync() => Inspecting?.Invoke() ?? Task.FromResult(Unknown);
     public bool IsSimulator { get; private set; } = true;
     public Scenario Scenario { get; private set; }
     public Preferences Settings { get; private set; } = new("ru", Theme.Light);
@@ -173,6 +179,7 @@ internal static class Program
     {
         // --part 2/4 runs every fourth group, so that four processes can share the work. Without it everything runs.
         int part = 1, parts = 1;
+        if (args is ["--gallery", var folder, ..]) return Gallery.Run(folder, args.ElementAtOrDefault(2) ?? "");
         if (args is ["--part", var share])
         {
             if (share.Split('/') is not [var a, var b] || !int.TryParse(a, out part) || !int.TryParse(b, out parts) || part < 1 || part > parts) return 2;
@@ -390,6 +397,9 @@ internal static class Program
                 () => LayoutChecks.Run(window, Check),
                 () => Stage3RegressionChecks.Run(window, Check),
                 () => DeviceSwitchChecks.Run(window, Check),
+                () => DeviceMenuChecks.Run(window, Check),
+                () => CapabilityUiChecks.Run(window, Check),
+                () => DiagnosticsUiChecks.Run(window, Check),
             ];
             for (int i = part - 1; i < groups.Length; i += parts)
             {

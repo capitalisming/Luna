@@ -29,7 +29,7 @@
     <local:BandPlot x:Name="Plot" Focusable="True" Height="270"
       AutomationProperties.Name="{DynamicResource Equalizer}" AutomationProperties.HelpText="{DynamicResource GraphHelp}"
       MouseLeftButtonDown="Pick" MouseMove="Drag" MouseLeftButtonUp="FinishDrag" LostMouseCapture="CancelDrag" MouseWheel="Wheel"/>
-    <Border Margin="0,26,0,0" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+    <Border Margin="0,26,0,0" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
       <Grid x:Name="Strip">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <StackPanel x:Name="Tools" Orientation="Horizontal" HorizontalAlignment="Left">

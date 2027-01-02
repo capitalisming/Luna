@@ -16,7 +16,7 @@ internal static class LanguageChecks
 
     // Names and units that stay Latin in a Chinese interface.
     private static bool Untranslated(string text) => !Chinese(text) && Regex.IsMatch(Regex.Replace(text,
-        @"MOONDROP|GM01|Pro\b|Luna|USB|Windows|ENC|LED|JSON|EQ|kHz|Hz|dB", ""), @"[A-Za-z]{2}|\p{IsCyrillic}");
+        @"MOONDROP|Test|GM01|Pro\b|Luna|USB|Windows|ENC|LED|JSON|EQ|kHz|Hz|dB", ""), @"[A-Za-z]{2}|\p{IsCyrillic}");
 
     private static IEnumerable<string> VisibleText(DependencyObject root)
     {

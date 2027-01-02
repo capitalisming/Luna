@@ -1,19 +1,25 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using Luna.Core;
 
 namespace Luna.App.Presentation;
 
 // Chart coordinates. The host maps validated snapshots to the response calculator.
-internal readonly record struct Marker(double Hz, double Db = 0, double Q = 1, bool Enabled = true, Luna.Core.Shape Shape = Luna.Core.Shape.Peak);
+internal readonly record struct Marker(double Hz, double Db = 0, double Q = 1, bool Enabled = true, Shape Shape = Shape.Peak);
 
 public sealed class BandPlot : FrameworkElement
 {
     private static readonly int[] Ticks = [20, 50, 100, 250, 500, 1000, 2000, 5000, 10000, 20000];
     internal double Preamp { get; set; }
     internal bool Physical { get; set; }
+    internal EqualizerLimits Limits { get; set; } = EqualizerLimits.TenBand;
+    /// <summary>The curve in the device while the one on screen is only a draft.</summary>
+    internal Func<double, double>? Reference { get; set; }
+    internal bool Compares => Reference != null;
     internal Marker[] Points { get; set; } = [];
     internal int Active { get; set; }
     private double Span => Math.Max(1, ActualWidth - 64);
@@ -87,9 +93,9 @@ public sealed class BandPlot : FrameworkElement
     {
         double hz = Math.Round(20 * Math.Pow(1000, Math.Clamp((p.X - 40) / Span, 0, 1)));
         double gain = limit * (1 - 2 * (p.Y - 28) / Range) - others(hz);
-        if (Points[Active].Shape != Luna.Core.Shape.Peak) gain *= 2;
+        if (Points[Active].Shape != Shape.Peak) gain *= 2;
         return Points[Active] with { Hz = hz, Db = Points[Active].Enabled
-            ? Math.Round(Math.Clamp(gain, Physical ? -18 : -6, Physical ? 12 : 6), 1) : Points[Active].Db };
+            ? Math.Round(Math.Clamp(gain, Physical ? Limits.MinGain : -6, Physical ? Limits.MaxGain : 6), 1) : Points[Active].Db };
     }
 
     internal int Hit(Point p)
@@ -113,10 +119,10 @@ public sealed class BandPlot : FrameworkElement
         var accent = Ink("Accent");
         var outline = new Pen(Ink("Ink"), 1.35);
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        void Label(string value, double x, double y, Brush brush)
+        void Label(string value, double x, double y, Brush brush, double size = 14)
         {
             var text = new FormattedText(value, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                new Typeface("Segoe UI Variable Text"), 14, brush, dpi);
+                new Typeface("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"), size, brush, dpi);
             dc.DrawText(text, new(Math.Clamp(x - text.Width / 2, 0, ActualWidth - text.Width), y - text.Height / 2));
         }
 
@@ -130,6 +136,7 @@ public sealed class BandPlot : FrameworkElement
             double hz = i <= count ? 20 * Math.Pow(1000, (double)i / count) : Dot(i - count - 1);
             // The scale follows the final curve, or it would jump on the way.
             peak = Math.Max(peak, Math.Abs(response(hz)));
+            if (Reference != null) peak = Math.Max(peak, Math.Abs(Reference(hz)));
             samples[i] = new(X(hz), Drawn(hz));
         }
         Array.Sort(samples, (a, b) => a.X.CompareTo(b.X));
@@ -142,15 +149,27 @@ public sealed class BandPlot : FrameworkElement
         foreach (int hz in Ticks)
             Label(hz >= 1000 ? hz / 1000 + "k" : hz.ToString(CultureInfo.InvariantCulture),
                 X(hz), ActualHeight - 14, muted);
-        var curve = new StreamGeometry();
-        using (var path = curve.Open())
+        StreamGeometry Line(IReadOnlyList<Point> points)
         {
-            path.BeginFigure(new(samples[0].X, Y(samples[0].Y)), false, false);
-            for (int i = 1; i < samples.Length; i++)
-                path.LineTo(new(samples[i].X, Y(samples[i].Y)), true, true);
+            var line = new StreamGeometry();
+            using (var path = line.Open())
+            {
+                path.BeginFigure(new(points[0].X, Y(points[0].Y)), false, false);
+                for (int i = 1; i < points.Count; i++) path.LineTo(new(points[i].X, Y(points[i].Y)), true, true);
+            }
+            line.Freeze();
+            return line;
         }
-        curve.Freeze();
+        var curve = Line(samples);
         dc.PushClip(new RectangleGeometry(new Rect(RenderSize)));
+        if (Reference != null)
+        {
+            dc.PushOpacity(SystemParameters.HighContrast ? 1 : .5);
+            dc.DrawGeometry(null, new Pen(muted, 1) { DashStyle = SystemParameters.HighContrast ? DashStyles.Dash : DashStyles.Solid },
+                Line([.. Enumerable.Range(0, 513).Select(i => 20 * Math.Pow(1000, i / 512d)).Select(hz => new Point(X(hz), Reference(hz)))]));
+            dc.Pop();
+            Label((string)FindResource("OnDevice"), ActualWidth, 9, muted, 12);
+        }
         dc.DrawGeometry(null, new Pen(Ink("Ink"), 1.05), curve);
         for (int i = 0; i <= Points.Length; i++)
         {

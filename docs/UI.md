@@ -37,6 +37,30 @@ When Windows shows the headset on a USB cable instead of the receiver, Luna says
 switch to the dongle. It says the same when the dongle is plugged in too, because the headset leaves the radio link
 while it is on the cable.
 
+## Devices
+
+The device name opens a menu with every attached device: connection type, state, battery if it is current, and a dot for the active one.
+Choosing one selects it in the host. A draft stays with its device and is dropped by a switch. The name and the battery notice
+of a device are under Settings. They need a StableKey.
+
+Rows and tabs follow DeviceCapabilities, never the model name. Unsupported hides a row. Any other state keeps it, disabled unless
+Supported, and a value that was not read says so. The ranges of the editor come from EqualizerLimits.
+
+The last entry of the menu leads to the report page. It lists devices through IDiagnosticInspector, inspects the one that the user picks,
+and shows the exact text of the file before it is saved. Names from Windows appear in the list only. The GitHub form opens on a click
+and its address says nothing about the device. Keys without a translation are shown as they are.
+
+## Shared styles
+
+| Resource | Use |
+| --- | --- |
+| Paper, Panel, Float | Window tint, solid surfaces, the device menu |
+| Ink, Muted, Accent, Warning | Text, secondary text, selection and keyboard focus, problems |
+| Line, Edge | Hairline between rows, outline of popups |
+| Heading 26 Light, Hint 13 | The title of a page, explanations |
+
+A switch that is off is hollow, one that is on is filled. Hover changes the outline only, so it cannot be taken for a state.
+
 ## Rendering
 
 PreviewResponse adapts the unmodified Equalizer.cs from the hardware module.
@@ -49,6 +73,8 @@ Presets are No EQ, Music, Games, Movies and Voice. They are starting points, mos
 review, not measurements or factory EQ, and only Music was compared by ear. See [provenance](PROVENANCE.md). On the device a curve
 without gain or preamp counts as No EQ at any frequencies.
 Languages are English, Russian and Simplified Chinese. A native speaker has not reviewed the latter.
+
+While a draft differs from the device, the confirmed curve stays visible as a faint line with a label.
 
 A new preset, undo or readback moves the drawn curve to the new one in 170 ms, and a page fades in for the
 same time. Single edits are not animated. Motion follows the Windows setting for animation effects.
@@ -68,7 +94,7 @@ borderless templates, keyboard focus, switches and text editing surfaces.
 Run dotnet run --project tests/Luna.UITests -c Release on Windows. Set
 LUNA_UI_CAPTURE=1 for offscreen control PNGs and multi-size ICO verification.
 The app's --simulator --smoke run exercises suspend/resume and ten tray restores.
-Use a fresh working directory for each smoke run. RenderTargetBitmap excludes
+Run Luna.UITests --gallery <folder> for pictures of the real window with synthetic devices. Use a fresh working directory for each smoke run. RenderTargetBitmap excludes
 DWM materials. Check the actual desktop window to assess the glass.
 
 Reviewed both themes at 150% desktop scaling (1590 × 930 physical pixels),
