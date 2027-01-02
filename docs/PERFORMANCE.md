@@ -1,5 +1,19 @@
 # Short Release measurements
 
+## 0.4.0 against 0.3.0
+
+Self-contained packages in the simulator on the development PC, 14 alternating pairs with `benchmarks/Startup.ps1`. The PC was not idle
+(median load 35 to 39 %). The 0.3.0 package was a local build.
+
+| Median | 0.3.0 | 0.4.0 |
+| --- | --- | --- |
+| Process start to ready | 707.6 ms | 717.5 ms |
+| Private memory in the tray | 91.9 MiB | 84.6 MiB |
+| Working set in the tray | 140.4 MiB | 133.2 MiB |
+
+Within pairs, 0.4.0 was faster in 8 of 14 (median difference -11.8 ms, range -65 to +74), so this shows no difference in start-up.
+The memory went down because all texts of the window are now set in one step. A live headset was not measured.
+
 ## 0.3.0 against 0.2.0
 
 Same machine as below, simulator, warm cache, three alternating runs each on 2026-12-31. Medians:

@@ -13,6 +13,7 @@ Luna still controls one model, the GM01 Pro. Several devices at once were tried 
 ### Changed
 - A change names the device and connection it was made for. It is refused if either is no longer there.
 - Settings move to a new format. The old file is kept as `luna.json.v3`. Luna 0.3.0 can only read the new file.
+- Luna needs about 7 MB less memory in the tray.
 - Equalizer APO files: `1.000 Hz` is one kilohertz and a comma is a decimal mark, as in Equalizer APO itself.
 
 ### Fixed

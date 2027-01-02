@@ -177,6 +177,8 @@ public partial class Dashboard : UserControl
         Render();
     }
 
+    private ResourceDictionary? words;
+
     private void Paint()
     {
         bool dark = host.Dark, hc = SystemParameters.HighContrast;
@@ -215,7 +217,12 @@ public partial class Dashboard : UserControl
             {
                 language = settings.Language;
                 Language = XmlLanguage.GetLanguage(language);
-                foreach (var key in Words.Keys) Resources[key] = T(key);
+                // In one step: every change of Resources makes WPF walk through the whole window.
+                var next = new ResourceDictionary();
+                foreach (var key in Words.Keys) next[key] = T(key);
+                if (words == null) Resources.MergedDictionaries.Add(next);
+                else Resources.MergedDictionaries[Resources.MergedDictionaries.IndexOf(words)] = next;
+                words = next;
                 LanguageBox.ItemsSource = new[] { T("English"), T("Russian"), T("Chinese") };
                 Output.ItemsSource = new[] { new ComboBoxItem { Content = T("GainHigh") },
                     new ComboBoxItem { Content = T("GainMid") }, new ComboBoxItem { Content = T("GainLow"), IsEnabled = false } };
