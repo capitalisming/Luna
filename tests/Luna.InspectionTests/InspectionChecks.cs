@@ -117,6 +117,7 @@ internal static class InspectionChecks
             ("another revision", good with { Usb = good.Usb! with { Revision = 0x0200 } }, () => new([Samples.Control, Samples.Keys], [])),
             ("one collection with reports to the device", good with { HidNodes = good.HidNodes.Clear().Add(13, 3) }, () => new([Samples.Control], [])),
             ("collections on two interfaces", good with { HidNodes = good.HidNodes.SetItem(14, 4) }, () => new([Samples.Control, Samples.Keys], [])),
+            ("everything on interface 4", good with { HidNodes = good.HidNodes.Keys.ToImmutableDictionary(k => k, _ => (byte?)4) }, () => new([Samples.Control, Samples.Keys], [])),
             ("no control collection", good, () => new([Samples.Keys], [])),
             ("a report is missing", good, () => new([half, Samples.Keys], [])),
             ("another length", good, () => new([Samples.Control with { Output = 32 }, Samples.Keys], [])),
@@ -155,6 +156,7 @@ internal static class InspectionChecks
             ("control collection denied", good, _ => new([Samples.Keys], [Limitation.AccessDenied]), 5000),
             ("nothing returned", good, _ => new([], []), 5000),
             ("timeout", good, t => { t.WaitHandle.WaitOne(); return new([], []); }, 200),
+            ("no interface number", good with { HidNodes = good.HidNodes.Keys.ToImmutableDictionary(k => k, _ => (byte?)null) }, _ => new([Samples.Control, Samples.Keys], []), 5000),
             ("no revision", good with { Usb = good.Usb! with { Revision = null } }, _ => new([Samples.Control, Samples.Keys], []), 5000)
         };
         foreach (var (name, device, hid, limit) in cases)

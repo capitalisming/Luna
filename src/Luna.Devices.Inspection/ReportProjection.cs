@@ -118,12 +118,13 @@ internal static class ReportProjection
         : device.Usb is { } ids ? KnownDevices.FindUsb(ids.Vendor, ids.Product, device.LocalName) : null;
 
     /// <summary>Whether the adapter of a supported model would accept this device, null if Windows did not give enough data.
-    /// The IDs alone are not enough: the headset on a cable has the same ones. Must follow BatteryProbe.Select and its Allowed layout.</summary>
+    /// The IDs alone are not enough: the headset on a cable has the same ones. Must follow BatteryProbe.Select, its Allowed layout
+    /// and the interface that HidInventory looks at. Some receivers have the same ones on interface 4.</summary>
     internal static bool? HasKnownLayout(RawDevice device, Partial<RawCollection>? hid)
     {
         if (Find(device)?.Id != "moondrop.gm01-pro" || device.Usb?.Revision is not (null or 0x0100) ||
-            device.HidNodes.Count != 4 || device.HidNodes.Values.Distinct().Count() != 1) return false;
-        if (device.Usb?.Revision is null || hid is null or { Items.IsEmpty: true }) return null;
+            device.HidNodes.Count != 4 || device.HidNodes.Values.Any(i => i is not (null or 3))) return false;
+        if (device.Usb?.Revision is null || device.HidNodes.ContainsValue(null) || hid is null or { Items.IsEmpty: true }) return null;
         int found = hid.Items.Count(c => c is { Page: 0x0C, Usage: 1, Input: 64, Output: 64, Feature: 0, Items.Length: 4 } &&
             new[] { ReportDirection.Input, ReportDirection.Output }.All(d => new byte[] { 0x4B, 0x54 }.All(id =>
                 c.Items.Any(i => i is { Kind: ReportItemKind.Values, Bits: 8, Count: 63 } && i.Direction == d && i.ReportId == id))));
