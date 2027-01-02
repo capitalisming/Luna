@@ -10,7 +10,11 @@ namespace Luna.App;
 public sealed record ImportedCurve(string Name, Curve Curve, IReadOnlyList<string> Skipped);
 
 /// <summary>An attached device for the device list. Name is the user's own name or the product name.</summary>
-public sealed record DeviceEntry(string InstanceId, string Name, DeviceModel Model, DeviceState State, bool Active, DeviceSettings? Settings);
+public sealed record DeviceEntry(string InstanceId, string Name, DeviceModel Model, DeviceState State, bool Active, DeviceSettings? Settings)
+{
+    /// <summary>Another attached device has the same StableKey, so settings cannot be saved for either of them.</summary>
+    public bool KeyShared { get; init; }
+}
 
 public interface IDashboardHost
 {

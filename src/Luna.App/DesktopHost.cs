@@ -283,9 +283,13 @@ internal sealed class DesktopHost : IDashboardHost
         return SoundProfiles.Export(Cut(Path.GetFileNameWithoutExtension(fileName), 80), curve);
     }
 
+    /// <summary>The user may have named the device with characters that a file name cannot have.</summary>
+    internal static string EqFileName(string device) =>
+        (string.Concat(device.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + " EQ").Trim();
+
     public async Task ExportCurveAsync(Curve curve)
     {
-        var dialog = new SaveFileDialog { FileName = "GM01 Pro EQ", DefaultExt = ".json", Filter = "Luna EQ|*.json|Equalizer APO|*.txt" };
+        var dialog = new SaveFileDialog { FileName = EqFileName(manager.Active is { } device ? NameOf(device) : ""), DefaultExt = ".json", Filter = "Luna EQ|*.json|Equalizer APO|*.txt" };
         if (dialog.ShowDialog(window) != true) return;
         await File.WriteAllTextAsync(dialog.FileName, WriteCurve(dialog.FileName, curve));
     }
@@ -380,7 +384,8 @@ internal sealed class DesktopHost : IDashboardHost
         get
         {
             var active = manager.Active;
-            return [.. manager.Devices.Select(d => new DeviceEntry(d.InstanceId, NameOf(d), d.Model, d.State, d == active, SettingsOf(d)))];
+            return [.. manager.Devices.Select(d => new DeviceEntry(d.InstanceId, NameOf(d), d.Model, d.State, d == active, SettingsOf(d))
+                { KeyShared = d.StableKey == null && d.Identity.StableKey != null })];
         }
     }
 

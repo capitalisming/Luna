@@ -1,6 +1,26 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.4.0 (unreleased)
+
+Luna still controls one model, the GM01 Pro. Several devices at once were tried only with simulated ones.
+
+### Added
+- A menu with every attached device. Each keeps its own connection, settings, name and battery notice.
+- Device Inspector: a report about an audio device, made from what Windows already knows. Nothing is sent to the device, and the report stays on the PC until you share it.
+- The curve that is on the headset stays visible as a pale line while you edit another one.
+- Controls follow what the device supports. A setting that could not be read says so and no longer looks switched off.
+
+### Changed
+- A change names the device and connection it was made for. It is refused if either is no longer there.
+- Settings move to a new format. The old file is kept as `luna.json.v3`. Luna 0.3.0 can only read the new file.
+- Equalizer APO files: `1.000 Hz` is one kilohertz and a comma is a decimal mark, as in Equalizer APO itself.
+
+### Fixed
+- The result of a failed change stays visible until you refresh, also when the receiver is unplugged.
+- A curve drawn for one device cannot be applied to another.
+- A driver that never answers does not keep Luna running after you close it.
+
+## 0.3.0
 
 ### Added
 - LunaSetup.exe: installs for the current user, updates over an older version, keeps settings and can be removed in Windows Settings.

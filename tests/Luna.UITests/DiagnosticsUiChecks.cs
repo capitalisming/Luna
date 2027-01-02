@@ -201,6 +201,14 @@ internal static class DiagnosticsUiChecks
             var (ui, _) = Named(null);
             Require(!ui.Get<TextBox>("DeviceTitle").IsEnabled && ui.Get<TextBlock>("NameHint").IsVisible && !ui.Get<Border>("AlertRow").IsVisible, "editable");
         });
+        Case("a device that shares its key has no name to edit", () =>
+        {
+            var (ui, state) = Named("key");
+            Require(ui.Get<TextBox>("DeviceTitle").IsEnabled, "alone");
+            ui.Host.Devices = [ui.Host.Devices[0] with { KeyShared = true }];
+            ui.Publish(state);
+            Require(!ui.Get<TextBox>("DeviceTitle").IsEnabled && ui.Get<TextBlock>("NameHint").IsVisible && !ui.Get<Border>("AlertRow").IsVisible, "editable");
+        });
         Case("a device without an equalizer can still be refreshed after a fault", () =>
         {
             var ui = new Ui(window);

@@ -93,7 +93,7 @@ public partial class Dashboard
     {
         var device = Shown;
         NameRow.Visibility = Show(device != null);
-        bool known = device?.State.Identity?.StableKey != null;
+        bool known = device is { KeyShared: false, State.Identity.StableKey: not null };
         NameHint.Visibility = Show(!known);
         DeviceTitle.IsEnabled = known;
         if (naming != device?.InstanceId) naming = null;

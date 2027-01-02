@@ -11,9 +11,9 @@ namespace Luna.UITests;
 // The real DesktopHost over two headsets of the same model that hold the same settings.
 internal static class DeviceSwitchChecks
 {
-    private sealed class Headset(string id)
+    private sealed class Headset(string id, string? key = null)
     {
-        public readonly DeviceIdentity Identity = new(1, 1, "test", "test", "model", id, Transport.UsbHid, 4) { StableKey = "key-" + id };
+        public readonly DeviceIdentity Identity = new(1, 1, "test", "test", "model", id, Transport.UsbHid, 4) { StableKey = key ?? "key-" + id };
         public Sound Sound = Ui.Headset(Ui.Make());
         public bool Attached = true;
         public int Checks;
@@ -58,7 +58,7 @@ internal static class DeviceSwitchChecks
 
     private sealed class Rig(string folder, Window window)
     {
-        public readonly Headset A = new("a"), B = new("b");
+        public Headset A = new("a"), B = new("b");
         public DesktopHost Host = null!;
         public async Task StartAsync()
         {
@@ -240,6 +240,20 @@ internal static class DeviceSwitchChecks
             Require(rig.Host.Alerts is { Name: "test", LowBattery: true }, "A took the settings of B");
             Require(await Outcome(Task.Run(async () => await rig.Host.ConfigureDeviceAsync("a", new string('x', 65), null))) == Fault.Invalid, "long name");
         });
+        Case("units with one key cannot be named, and say so", async rig =>
+        {
+            Require(rig.Host.Devices.All(d => !d.KeyShared), "different keys");
+            (rig.A, rig.B) = (new("a", "same"), new("b", "same"));
+            await rig.RestartAsync();
+            Require(rig.Host.Devices.Count == 2 && rig.Host.Devices.All(d => d.KeyShared), "not marked");
+            bool refused = false;
+            try { await rig.Host.ConfigureDeviceAsync("a", "Desk", null); }
+            catch (DeviceException e) { refused = e.Fault == Fault.Unsupported; }
+            Require(refused, "named");
+        });
+        Cases.Run(check, "a device name becomes a valid file name", () =>
+            Require(DesktopHost.EqFileName("GM01 Pro") == "GM01 Pro EQ" && DesktopHost.EqFileName("A/B: 1?") == "A_B_ 1_ EQ" &&
+                DesktopHost.EqFileName("") == "EQ", DesktopHost.EqFileName("A/B: 1?")));
         Case("the dashboard names the device of the change", async rig =>
         {
             var view = new Dashboard(rig.Host);

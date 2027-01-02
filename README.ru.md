@@ -82,7 +82,7 @@ Windows может сообщить, что защитила ваш компью
 
 <br>
 
-На странице [Releases](https://github.com/capitalisming/Luna/releases) есть и `Luna-0.3.0-win-x64.zip`. Распакуйте папку целиком и запустите `Luna.exe`.
+На странице [Releases](https://github.com/capitalisming/Luna/releases) есть и `Luna-0.4.0-win-x64.zip`. Распакуйте папку целиком и запустите `Luna.exe`.
 Чтобы удалить её, выключите запуск вместе с Windows, выйдите из Luna в трее и удалите папку.
 
 Рядом с каждым файлом опубликована сумма SHA-256. Сравните её со своей:

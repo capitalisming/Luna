@@ -83,7 +83,7 @@ Update by running a newer LunaSetup.exe, your profiles stay. Remove Luna in Wind
 
 <br>
 
-[Releases](https://github.com/capitalisming/Luna/releases) also have `Luna-0.3.0-win-x64.zip`, which needs no installation. Extract the whole folder and run
+[Releases](https://github.com/capitalisming/Luna/releases) also have `Luna-0.4.0-win-x64.zip`, which needs no installation. Extract the whole folder and run
 `Luna.exe`. To remove it, turn off "Start with Windows", exit Luna from the tray and delete the folder.
 
 Each file has a published SHA-256 next to it. Compare it with yours:
