@@ -7,7 +7,7 @@
       <Path Data="{DynamicResource MoonSound}" Width="27" Height="40" Stretch="Uniform"
             Fill="{DynamicResource Ink}" Margin="0,0,14,0" AutomationProperties.Name="月音"/>
       <StackPanel>
-        <TextBlock Text="{DynamicResource Model}" FontSize="18" FontWeight="SemiBold"/>
+        <TextBlock x:Name="DeviceLabel" FontSize="18" TextTrimming="CharacterEllipsis"/>
         <TextBlock x:Name="Mode" Foreground="{DynamicResource Muted}" FontSize="12"/>
       </StackPanel>
     </DockPanel>
