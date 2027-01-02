@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Luna.Core;
-using Luna.Devices.Moondrop.Audio;
+using Luna.Audio;
 
 namespace Luna.Devices.Moondrop;
 

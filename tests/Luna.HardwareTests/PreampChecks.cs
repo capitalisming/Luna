@@ -66,6 +66,8 @@ internal static class PreampChecks
             double ideal = p <= 1e-6 ? 0 : System.Math.Max(-96, -(p + System.Math.Min(1, p)));
             Require(actual <= ideal + 1e-6 && actual >= ideal - Step - 1e-6, $"auto preamp of {name}: {actual}, ideal {ideal}");
             Require(actual * 256 == System.Math.Floor(actual * 256), "auto preamp is on the 1/256 grid: " + name);
+            var report = Luna.Audio.CurveMath.Headroom(curve, EqualizerLimits.TenBand, Luna.Audio.EqSteps.TenBand);
+            Require(System.Math.Abs(report.SuggestedPreampDb - actual) <= Step, $"headroom report of {name}: {report.SuggestedPreampDb}, auto preamp {actual}");
         }
 
         Require(SoundProfiles.AutoPreamp(Make(0)) == 0 && SoundProfiles.AutoPreamp(Make(-30)) == 0, "flat needs no preamp");

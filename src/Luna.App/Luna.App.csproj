@@ -15,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Luna.UITests" />
+    <ProjectReference Include="../Luna.Audio/Luna.Audio.csproj" />
     <ProjectReference Include="../Luna.Core/Luna.Core.csproj" />
     <ProjectReference Include="../Luna.Simulator/Luna.Simulator.csproj" />
     <ProjectReference Include="../Luna.Devices.Moondrop/Luna.Devices.Moondrop.csproj" />
