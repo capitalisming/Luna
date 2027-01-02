@@ -69,6 +69,11 @@ after readback, and the owner reported that each one moved. A separate read befo
 indicator, prompts, gain, EQ and preamp. Neither the effect of ENC on a recording nor the level difference between the
 gains was measured.
 
+Trial of 0.4.0 on 2027-01-02, same unit, firmware 1.5.3, with the owner's consent. A test program used the same DeviceManager and
+session as the app. It read everything in 2.7 s, set the 31 Hz band from 0 to -0.5 dB in 2.4 s and restored the flat curve in 2.4 s,
+both confirmed by readback. A new connection then read every setting as before. The packaged window connected three times and came back
+after a simulated sleep message, reading only. Not tried: two receivers, unplugging during use, real sleep, and the other settings.
+
 Interrupted write of 0.3.0 on 2027-01-01, same unit, with the owner's consent, tried once. The receiver was removed right
 after Games was chosen. Luna reported an unknown result 42 ms after Windows lost the receiver. It kept that message and
 repeated nothing while the receiver was back for 22 s and removed again. After Refresh the headset held the complete
