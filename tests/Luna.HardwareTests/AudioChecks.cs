@@ -1,4 +1,4 @@
-using Luna.Devices.Moondrop.Audio;
+using Luna.Audio;
 using System.Diagnostics;
 
 internal static class AudioChecks

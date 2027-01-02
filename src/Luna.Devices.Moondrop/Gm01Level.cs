@@ -1,4 +1,4 @@
-using Luna.Devices.Moondrop.Audio;
+using Luna.Audio;
 using static System.Math;
 
 namespace Luna.Devices.Moondrop;

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Luna.Audio/Luna.Audio.csproj" />
+    <Using Include="Luna.Audio" />
+    <Using Include="Luna.Core" />
+    <EmbeddedResource Include="reference/responses.csv" LogicalName="responses.csv" />
+  </ItemGroup>
+</Project>

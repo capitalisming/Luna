@@ -2,11 +2,13 @@ using System.Collections.Immutable;
 using System.Numerics;
 using static System.Math;
 
-namespace Luna.Devices.Moondrop.Audio;
+namespace Luna.Audio;
 
 public enum FilterType { Peak, LowShelf, HighShelf, LowPass, HighPass, BandPass, Notch }
+/// <param name="ShelfSlope">The cookbook's slope S of a shelf. A shelf takes either this or ShelfQ.</param>
+/// <param name="ShelfQ">The ordinary Q of a shelf, as Equalizer APO and AutoEq write it.</param>
 public readonly record struct EqBand(FilterType Type, double Hz, double GainDb = 0,
-    double? Q = null, double? ShelfSlope = null, bool Enabled = true);
+    double? Q = null, double? ShelfSlope = null, bool Enabled = true, double? ShelfQ = null);
 public sealed record EqPreset(string Name, string ModelId, int SampleRate, double PreampDb,
     ImmutableArray<EqBand> Bands, int Schema = 1);
 public readonly record struct Headroom(double PeakDb, double PeakHz, double SuggestedPreampDb)
@@ -16,19 +18,25 @@ public readonly record struct Headroom(double PeakDb, double PeakHz, double Sugg
 public sealed record Response(double[] Hz, double[] TotalDb, double[][] BandsDb);
 public readonly record struct Biquad(double B0, double B1, double B2, double A1, double A2)
 {
-    public static Biquad Design(EqBand band, int sampleRate)
+    /// <summary>Whether Design takes these values. These are limits of the math, not of any device.</summary>
+    public static bool Accepts(EqBand band, int sampleRate)
     {
         bool shelf = band.Type is FilterType.LowShelf or FilterType.HighShelf;
-        if (sampleRate is < 8000 or > 384000 || !double.IsFinite(band.Hz) ||
-            band.Hz < 1 || band.Hz > sampleRate / 2d - 1 || !double.IsFinite(band.GainDb) || Abs(band.GainDb) > 48 ||
-            (!shelf && band.Type != FilterType.Peak && band.GainDb != 0) ||
-            (shelf ? band.Q != null || band.ShelfSlope is not (> 0.001 and <= 2)
-                   : band.ShelfSlope != null || band.Q is not (>= 0.01 and <= 100)))
-            throw new ArgumentOutOfRangeException(nameof(band));
+        return sampleRate is >= 8000 and <= 384000 && Enum.IsDefined(band.Type) &&
+            band.Hz >= 1 && band.Hz <= sampleRate / 2d - 1 && Abs(band.GainDb) <= 48 &&
+            (shelf || band.Type == FilterType.Peak || band.GainDb == 0) &&
+            (shelf ? band.Q == null && (band.ShelfQ == null ? band.ShelfSlope is > 0.001 and <= 2
+                       : band.ShelfSlope == null && band.ShelfQ is >= 0.01 and <= 100)
+                   : band.ShelfSlope == null && band.ShelfQ == null && band.Q is >= 0.01 and <= 100);
+    }
+
+    public static Biquad Design(EqBand band, int sampleRate)
+    {
+        if (!Accepts(band, sampleRate)) throw new ArgumentOutOfRangeException(nameof(band));
 
         double w = 2 * PI * band.Hz / sampleRate, c = Cos(w), a = Pow(10, band.GainDb / 40);
-        double alpha = shelf ? Sin(w) / 2 * Sqrt((a + 1 / a) * (1 / band.ShelfSlope!.Value - 1) + 2)
-                             : Sin(w) / (2 * band.Q!.Value);
+        double alpha = band.ShelfSlope is { } slope ? Sin(w) / 2 * Sqrt((a + 1 / a) * (1 / slope - 1) + 2)
+                             : Sin(w) / (2 * (band.Q ?? band.ShelfQ!.Value));
         double p = a + 1, m = a - 1, r = 2 * Sqrt(a) * alpha;
         Biquad Normalize(double b0, double b1, double b2, double a0, double a1, double a2)
         {
@@ -64,14 +72,16 @@ public readonly record struct Biquad(double B0, double B1, double B2, double A1,
 /// <summary>Analytical preview only. No hardware sample rate or DSP parameters are implied.</summary>
 public sealed class Equalizer
 {
+    public const int MaxBands = 32;
+    public const double MaxPreampDb = 96;
     private readonly EqPreset preset;
     private readonly Biquad[] filters;
 
     public Equalizer(EqPreset settings)
     {
         if (settings.Schema != 1 || string.IsNullOrWhiteSpace(settings.Name) ||
-            string.IsNullOrWhiteSpace(settings.ModelId) || settings.Bands.IsDefault || settings.Bands.Length > 32 ||
-            settings.SampleRate is < 8000 or > 384000 || !double.IsFinite(settings.PreampDb) || Abs(settings.PreampDb) > 96)
+            string.IsNullOrWhiteSpace(settings.ModelId) || settings.Bands.IsDefault || settings.Bands.Length > MaxBands ||
+            settings.SampleRate is < 8000 or > 384000 || !double.IsFinite(settings.PreampDb) || Abs(settings.PreampDb) > MaxPreampDb)
             throw new ArgumentException("Invalid preview preset", nameof(settings));
         preset = settings;
         filters = settings.Bands.Select(b => Biquad.Design(b, settings.SampleRate)).ToArray();
