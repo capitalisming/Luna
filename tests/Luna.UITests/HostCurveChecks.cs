@@ -60,7 +60,8 @@ internal static class HostCurveChecks
             try
             {
                 await app.OpenAsync(headset);
-                try { await body(app).WaitAsync(TimeSpan.FromSeconds(5)); }
+                // Only catches a hang. On a busy build machine one save can take a second.
+                try { await body(app).WaitAsync(TimeSpan.FromSeconds(30)); }
                 finally { await app.Host.StopAsync(null); }
             }
             finally { frame.Continue = false; }

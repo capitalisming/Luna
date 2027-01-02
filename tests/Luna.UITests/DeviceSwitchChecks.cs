@@ -383,7 +383,7 @@ internal static class DeviceSwitchChecks
             {
                 var rig = new Rig(folder.FullName, window);
                 await rig.StartAsync();
-                try { await body(rig).WaitAsync(TimeSpan.FromSeconds(10)); }
+                try { await body(rig).WaitAsync(TimeSpan.FromSeconds(30)); }
                 finally { await rig.Host.StopAsync(null); }
             }
             finally { frame.Continue = false; }
