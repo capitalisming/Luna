@@ -231,8 +231,8 @@ internal sealed class Shell(Window window, DesktopHost host)
         popup?.Close();
         icon?.Dispose();
         dashboard?.Flush();
-        // Longer than any write with its rollback. A driver that never returns must not keep a Luna without a window.
-        await Task.WhenAny(host.StopAsync(normal), Task.Delay(TimeSpan.FromSeconds(30)));
+        // Longer than any write with its rollback.
+        await host.StopAsync(normal, TimeSpan.FromSeconds(30));
         Application.Current.Shutdown();
     }
 

@@ -530,6 +530,9 @@ internal sealed class DesktopHost : IDashboardHost
         catch (Exception e) when (e is UnauthorizedAccessException or IOException) { StorageError = true; Notify(); }
     }
 
+    /// <summary>Stops, but waits no longer than the limit. A driver that never returns must not keep a Luna without a window.</summary>
+    public Task StopAsync(Placement? normal, TimeSpan limit) => Task.WhenAny(StopAsync(normal), Task.Delay(limit));
+
     public async Task StopAsync(Placement? placement)
     {
         if (closing) return;

@@ -96,6 +96,26 @@ internal static class DeviceSwitchChecks
     {
         void Case(string name, Func<Rig, Task> body) => Cases.Run(check, "two headsets: " + name, () => Scenario(body));
 
+        Case("a driver that never returns does not hold up the exit, and the settings are saved", async rig =>
+        {
+            var folder = System.IO.Directory.CreateTempSubdirectory("luna-exit-");
+            var stuck = new Stuck();
+            try
+            {
+                var store = new LocalStore(folder.FullName);
+                var host = new DesktopHost(new Window(), store, await store.LoadAsync("en"), new LocalLog(folder.FullName), Ui.Registry(stuck));
+                var search = host.RefreshAsync();
+                await stuck.Opened.Task;
+                var stop = host.StopAsync(new Placement(11, 12, 913, 714), TimeSpan.FromMilliseconds(300));
+                Require(await Task.WhenAny(stop, Task.Delay(3000)) == stop, "still waiting");
+                Require(!search.IsCompleted, "the driver was not stuck");
+                var saved = await new LocalStore(folder.FullName).LoadAsync("en");
+                Require(saved.Data.Window?.Width == 913, "not saved: " + saved.Data);
+                stuck.Opening.SetException(new DeviceException(Fault.Removed));
+                await Outcome(search);
+            }
+            finally { folder.Delete(true); }
+        });
         Case("a change made for A is refused after switching to B, although both hold the same", async rig =>
         {
             var change = new SetEnc(rig.Shown, true) { Target = rig.Host.State.Target };
@@ -284,6 +304,19 @@ internal static class DeviceSwitchChecks
     }
 
     // DesktopHost belongs to the UI thread, so each scenario runs on a pumping dispatcher.
+    private sealed class Stuck : ISoundBackend
+    {
+        public readonly TaskCompletionSource<IDeviceSession> Opening = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<DeviceIdentity>>([new(1, 1, "test", "test", "model", "x", Transport.UsbHid, 4)]);
+        public Task<IDeviceSession> OpenAsync(DeviceIdentity device, CancellationToken token)
+        {
+            Opened.TrySetResult();
+            return Opening.Task;
+        }
+    }
+
     private static void Scenario(Func<Rig, Task> body)
     {
         var folder = System.IO.Directory.CreateTempSubdirectory("luna-switch-");
