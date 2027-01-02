@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <!-- Luna.Core only. Without the device assembly nothing here can reach real equipment. -->
+  <ItemGroup><ProjectReference Include="../../src/Luna.Core/Luna.Core.csproj" /></ItemGroup>
+  <ItemGroup><None Update="Data/*" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+</Project>
