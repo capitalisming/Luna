@@ -105,8 +105,8 @@ internal static class DeviceMenuChecks
                 var tags = menu.Items.OfType<MenuItem>().Select(i => i.Tag as string).ToArray();
                 Require(tags.SequenceEqual(["usb", "bt", "le", "sim", "inspect"]), "items: " + string.Join(", ", tags));
                 Require(menu.Items.Count == 6 && menu.Items[4] is Separator, "no separator before the inspector item");
-                Require(AutomationProperties.GetName(Item(menu, "inspect")) == "Inspect..." ||
-                    Item(menu, "inspect").Name == "Inspect...", "the inspector item is not named 'Inspect...'");
+                string inspect = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(Item(menu, "inspect")).GetName();
+                Require(inspect == Word(ui, "InspectMenu"), $"the inspector item is read as '{inspect}'");
                 foreach (var (id, _, link) in links)
                 {
                     var item = Item(menu, id);
