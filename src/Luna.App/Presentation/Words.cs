@@ -79,6 +79,7 @@ internal static class Words
         ["AccessHelp"] = ("Close other headset software, then refresh.", "Закройте другие программы для гарнитуры и нажмите «Обновить».", "请关闭其他耳机软件，然后刷新。"),
         ["Blocked"] = ("Luna is already running with other rights, for example as administrator. Close that copy and try again.", "Luna уже запущена с другими правами, например от имени администратора. Закройте ту копию и повторите.", "Luna 已以其他权限运行，例如管理员身份。请关闭该实例后重试。"),
         ["Interrupted"] = ("Sleep interrupted the change. Check the settings, part of it may be missing.", "Сон Windows прервал изменение. Проверьте настройки: часть могла не записаться.", "Windows 睡眠中断了更改。请检查设置，部分更改可能未写入。"),
+        ["NotSent"] = ("Sleep came before the change, so it was not sent. Apply it again.", "Сон Windows наступил раньше, и изменение не отправлено. Примените его ещё раз.", "Windows 先进入了睡眠，更改未发送。请重新应用。"),
         ["CurveChanged"] = ("Another program changed the EQ. Luna replaces it only after you press Apply.", "Эквалайзер изменила другая программа. Luna заменит её настройку, только если вы нажмёте «Применить».", "其他程序更改了均衡器。只有点击“应用”后 Luna 才会替换。"),
         ["ChangedHelp"] = ("Another program may have changed the settings. Refresh and try again.", "Возможно, настройки изменила другая программа. Нажмите «Обновить» и повторите.", "设置可能已被其他程序更改。请刷新后重试。"),
         ["RestoredHelp"] = ("The previous settings are confirmed. Refresh before trying again.", "Прежние настройки подтверждены. Перед новой попыткой нажмите «Обновить».", "已确认恢复到之前的设置。重试前请先刷新。"),

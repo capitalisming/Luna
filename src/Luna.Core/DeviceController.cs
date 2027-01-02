@@ -24,6 +24,9 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
         Start(Job.Write, command, token);
 
     public Task CheckAsync(bool curve = false) => Start(curve ? Job.Curve : Job.Check, null, default);
+    /// <summary>Ends normally if <see cref="State"/> shows the result: the new values or the fault. If sleep or exit replaced
+    /// that state, it ends normally only after a confirmed change, with OperationCanceledException if nothing was sent, and
+    /// with Fault.Restored, Fault.Uncertain or the reason of a refusal otherwise.</summary>
     public Task SubmitAsync(Change change) => Start(Job.Submit, null, default, change);
 
     private Task Start(Job job, SetDemoLevel? command, CancellationToken token, Change? change = null)
@@ -73,11 +76,14 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
     {
         var entered = false;
         var superseded = false;
+        var sent = false;
         var answered = false;
+        var dropped = false;
         var final = initial;
         try
         {
-            if (ticket.IsCancellationRequested && !external.IsCancellationRequested) return;
+            // The caller of a change has to learn that it was dropped, so that one goes on to the cancelled wait.
+            if (job != Job.Submit && ticket.IsCancellationRequested && !external.IsCancellationRequested) return;
             if (job is Job.Scan or Job.Write or Job.Submit) Changed?.Invoke();
             await lane.WaitAsync(ticket.Token).ConfigureAwait(false);
             entered = true;
@@ -110,6 +116,7 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
             ticket.Token.ThrowIfCancellationRequested();
             // The last look before the device gets the change. The session then checks the device behind its handle.
             if (change?.Target is { } wanted && wanted != new DeviceTarget(id!.InstanceId, opened)) throw new DeviceException(Fault.Invalid);
+            sent = true;
             var reading = job == Job.Submit ? await ((ISoundSession)session!).SubmitAsync(change!, ticket.Token).ConfigureAwait(false)
                 : job == Job.Check ? await ((ISoundSession)session!).CheckLinkAsync(ticket.Token).ConfigureAwait(false)
                 : job == Job.Curve ? await ((ISoundSession)session!).ReadCurveAsync(ticket.Token).ConfigureAwait(false)
@@ -117,7 +124,8 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
                 ? await session!.ApplyAsync(command, ticket.Token).ConfigureAwait(false)
                 : await session!.ReadAsync(ticket.Token).ConfigureAwait(false);
             answered = true;
-            ticket.Token.ThrowIfCancellationRequested();
+            // A session answers a change only after reading it back, so that result counts even if it is late.
+            if (job != Job.Submit) ticket.Token.ThrowIfCancellationRequested();
             Validate(reading);
             if (initial.Pending != null && reading.DemoLevel != initial.Pending.Value)
                 throw new DeviceException(Fault.Write);
@@ -129,6 +137,7 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            dropped = !sent && ex is OperationCanceledException;
             var error = FaultOf(ex, job == Job.Write ? Fault.Write : Fault.Read);
             // The session reports the listed faults only when nothing was written or a rollback is confirmed.
             // Once it has answered, the change was made.
@@ -151,7 +160,11 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
                 if (final.Status != Connection.Connected)
                 {
                     try { await CloseAsync().ConfigureAwait(false); }
-                    catch (Exception e) when (e is not OutOfMemoryException) { final = new(Connection.Faulted, Error: Fault.Read); }
+                    catch (Exception e) when (e is not OutOfMemoryException)
+                    {
+                        // How a change ended matters more than a session that does not close cleanly.
+                        if (final.Error is not (Fault.Uncertain or Fault.Restored)) final = new(Connection.Faulted, Error: Fault.Read);
+                    }
                 }
                 lane.Release();
             }
@@ -170,8 +183,10 @@ public sealed class DeviceController(IDeviceBackend backend, TimeSpan? timeout =
             if (accepted) Changed?.Invoke();
             superseded = !accepted;
         }
-        // Sleep replaced this write. The new state cannot show how it ended, so the caller has to.
-        if (superseded && job == Job.Submit && final.Error != Fault.None && !disposed) throw new DeviceException(final.Error);
+        // Sleep or exit replaced this write. The new state cannot show how it ended, so the caller has to.
+        if (!superseded || job != Job.Submit) return;
+        if (dropped) throw new OperationCanceledException();
+        if (final.Error != Fault.None) throw new DeviceException(final.Error);
     }
 
     internal static Fault FaultOf(Exception error, Fault other = Fault.Read) => error switch

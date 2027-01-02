@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using Luna.Core;
 
@@ -49,18 +50,6 @@ async Task Case(string name, Func<Task> body)
         lock (failed) failed.Add(name);
         Console.WriteLine($"FAIL {name}: {e.GetType().Name}: {e.Message.Split('\n')[0]}");
     }
-}
-
-// An accepted deviation. It stays visible in the output, and the run fails once it is gone, so that the entry is removed.
-async Task Known(string issue, string name, Func<Task> body)
-{
-    try { await body().WaitAsync(TimeSpan.FromSeconds(40)); }
-    catch (Exception e) when (e is not OutOfMemoryException)
-    {
-        Console.WriteLine($"KNOWN {issue} {name}: {e.Message.Split('\n')[0]}");
-        return;
-    }
-    lock (failed) failed.Add($"{issue} is fixed, turn it into a normal case");
 }
 
 if (only is { } one) await Case($"random run, seed {one}", () => RandomAsync(one));
@@ -388,7 +377,7 @@ else
         await Task.WhenAll(work, back);
         await Until(() => manager.Active is { } d && Connected(d) && a.OpenSessions == 1, "connected again");
     });
-    await MigrationChecks.RunAsync(Case, Known);
+    await MigrationChecks.RunAsync(Case);
     await Case("1000 switches and 1000 EQ changes stay on their device", () => SwitchAsync(1000));
     await Case("100 reconnects leave one session and no growth", ReconnectAsync);
     await Task.WhenAll(Enumerable.Range(0, 200).Select(i => 20270102 + i).Select(seed => Case($"random run, seed {seed}", () => RandomAsync(seed))));
@@ -449,10 +438,24 @@ static async Task RandomAsync(int seed)
         var work = new List<Task>();
         var meant = new Dictionary<Curve, string>(ReferenceEqualityComparer.Instance);
         var held = new List<(ManagedDevice Device, SetCurve Change)>();
+        // What the callers were told: a change that is done has reached its device, a cancelled one has not.
+        var told = new ConcurrentQueue<(Change Change, bool Done)>();
+        async Task Send(ManagedDevice device, SetCurve change)
+        {
+            try { await device.SubmitAsync(change); told.Enqueue((change, true)); }
+            catch (DeviceException) { }
+            catch (OperationCanceledException) { told.Enqueue((change, false)); }
+        }
+        var tries = new Dictionary<Change, int>(ReferenceEqualityComparer.Instance);
+        void Submit(ManagedDevice device, SetCurve change)
+        {
+            tries[change] = tries.GetValueOrDefault(change) + 1;
+            work.Add(Send(device, change));
+        }
         for (int step = 0; step < 60; step++)
         {
             var unit = units[random.Next(units.Length)];
-            switch (random.Next(10))
+            switch (random.Next(12))
             {
                 case 0: manager.Select(unit.Identity.InstanceId); break;
                 case 1: unit.Attached = !unit.Attached; break;
@@ -462,8 +465,10 @@ static async Task RandomAsync(int seed)
                 case 5: foreach (var d in manager.Devices) work.Add(d.CheckAsync(random.Next(2) == 0)); break;
                 case 6 when held.Count > 0: // A change prepared long ago.
                     var late = held[random.Next(held.Count)];
-                    work.Add(Outcome(late.Device.SubmitAsync(late.Change)));
+                    Submit(late.Device, late.Change);
                     break;
+                case 10: if (random.Next(2) == 0) unit.Replace(); break;
+                case 11: if (random.Next(2) == 0) unit.HideKey(random.Next(2) == 0); break;
                 default:
                     if (manager.Devices.FirstOrDefault(d => d.InstanceId == unit.Identity.InstanceId) is { State.Confirmed.Sound.Eq: not null } device)
                     {
@@ -472,7 +477,8 @@ static async Task RandomAsync(int seed)
                             var change = Curve(device, -random.Next(1, 12));
                             meant[change.Value] = device.InstanceId;
                             held.Add((device, change));
-                            if (random.Next(3) > 0) work.Add(Outcome(device.SubmitAsync(change)));
+                            if (random.Next(3) > 0) Submit(device, change);
+                            if (random.Next(8) == 0) work.Add(manager.SuspendAsync()); // Right behind the change.
                         }
                         catch (NullReferenceException) { } // The reading went away while the change was prepared.
                     }
@@ -483,14 +489,22 @@ static async Task RandomAsync(int seed)
         await Task.WhenAll(work);
         foreach (var write in bus.Log.Where(e => e.Change is SetCurve))
             Require(meant[((SetCurve)write.Change!).Value] == write.Device, $"a curve meant for {meant[((SetCurve)write.Change!).Value]} reached {write.Device}");
-        foreach (var unit in units) unit.Heal();
+        foreach (var (change, count) in tries)
+        {
+            int reached = bus.Log.Count(e => ReferenceEquals(e.Change, change)), done = told.Count(t => t.Done && ReferenceEquals(t.Change, change)),
+                cancelled = told.Count(t => !t.Done && ReferenceEquals(t.Change, change));
+            Require(done <= reached && reached + cancelled <= count, $"{count} tries, {reached} reached the device, {done} reported done, {cancelled} cancelled");
+        }
+        foreach (var unit in units) { unit.Heal(); unit.HideKey(false); }
         await manager.SuspendAsync(); // Clears the outcomes that only an explicit refresh clears.
         await manager.RefreshAsync();
         await Until(() => manager.Devices.Length == units.Length && manager.Devices.All(Connected), "everything recovers: " +
             string.Join(", ", manager.Devices.Select(d => $"{d.InstanceId} {d.State.Status} {d.State.Error}")));
         // A removed device closes its session in the background.
         await Until(() => units.All(u => u.OpenSessions == 1), "one session each: " + string.Join(", ", units.Select(u => u.OpenSessions)));
-        foreach (var unit in units) Require(Of(manager, unit).State.Confirmed!.Sound == unit.Sound, $"{unit.Identity.InstanceId}: shows other values");
+        foreach (var unit in units)
+            Require(Of(manager, unit) is var d && d.State.Confirmed!.Sound == unit.Sound && d.StableKey == unit.Identity.StableKey && d.State.Identity == unit.Identity,
+                $"{unit.Identity.InstanceId}: shows other values or another unit");
     }
     Require(units.All(u => u.OpenSessions == 0), "a session stayed open after exit");
     Clean(bus);

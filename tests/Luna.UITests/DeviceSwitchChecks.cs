@@ -13,7 +13,7 @@ internal static class DeviceSwitchChecks
 {
     private sealed class Headset(string id, string? key = null)
     {
-        public readonly DeviceIdentity Identity = new(1, 1, "test", "test", "model", id, Transport.UsbHid, 4) { StableKey = key ?? "key-" + id };
+        public DeviceIdentity Identity = new(1, 1, "test", "test", "model", id, Transport.UsbHid, 4) { StableKey = key ?? "key-" + id };
         public Sound Sound = Ui.Headset(Ui.Make());
         public bool Attached = true;
         public int Checks;
@@ -278,6 +278,40 @@ internal static class DeviceSwitchChecks
             ((Button)editor.FindName("Remember")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             await Task.Delay(50);
             Require(!rig.B.Changes.OfType<SetCurve>().Any(c => c.Value == Ui.Make(-7)) && rig.A.Changes.Count == 0, "sent");
+        });
+        Case("a draft for a headset is not offered to another one in the same port", async rig =>
+        {
+            var view = new Dashboard(rig.Host);
+            view.RefreshTrayPanel();
+            var editor = (BandEditor)view.FindName("Editor");
+            editor.Stage(Ui.Make(-7));
+            Require(((Button)editor.FindName("Undo")).IsEnabled, "no draft");
+            rig.B.Attached = false; // Otherwise it would become the active one.
+            rig.A.Identity = rig.A.Identity with { StableKey = "key-other" };
+            rig.A.Sound = rig.A.Sound with { Eq = Ui.Make(-3) };
+            await rig.Host.DevicesChangedAsync();
+            await UntilAsync(() => rig.Host.State is { Status: Connection.Connected, Identity.StableKey: "key-other" }, "the other headset connects");
+            view.RefreshTrayPanel();
+            Require(editor.ToCurve() == rig.A.Sound.Eq && !((Button)editor.FindName("Undo")).IsEnabled, "shows the draft or history of the first headset");
+            await rig.Host.VerifyCurveAsync();
+            Require(!rig.Host.CurveChanged, "another program is blamed for the curve of another headset");
+        });
+        Case("a change that sleep overtakes is reported as not sent", async rig =>
+        {
+            var change = new SetEnc(rig.Shown, true) { Target = rig.Host.State.Target };
+            // Holds the change before it can reach the session.
+            using System.Threading.ManualResetEventSlim held = new(), go = new();
+            var manager = (DeviceManager)typeof(DesktopHost).GetField("manager", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(rig.Host)!;
+            manager.Changed += () => { if (manager.State.Saving) { held.Set(); go.Wait(3000); } };
+            var write = rig.Host.SubmitAsync(change);
+            await Task.Run(() => held.Wait(3000));
+            var sleep = rig.Host.PowerAsync(true);
+            go.Set();
+            bool cancelled = false;
+            try { await write; }
+            catch (OperationCanceledException) { cancelled = true; }
+            await sleep;
+            Require(cancelled && rig.A.Changes.Count == 0 && rig.Host.State.Status == Connection.Suspended, $"cancelled {cancelled}, {rig.A.Changes.Count} changes");
         });
         Case("a draft drawn before a switch that is not on screen yet is refused", async rig =>
         {

@@ -658,6 +658,15 @@ internal static class CurveGuardChecks
         Close();
         expect(told && notice.IsVisible && notice.Text == interrupted, "opening the preset list keeps the failure notice");
 
+        // Sleep came first and nothing was written, so the advice to look for a half written curve would be wrong.
+        Load(Make());
+        Enter("-2");
+        host.SubmitFailure = new OperationCanceledException();
+        Raise(apply);
+        host.SubmitFailure = null;
+        expect(notice.IsVisible && notice.Text.Length > 0 && notice.Text != interrupted && apply.IsEnabled,
+            "a change cancelled before it was sent is explained and stays a draft");
+
         // An older failure must not hide that another program changed the EQ.
         Load(Make());
         host.ImportFailure = new DeviceException(Fault.Invalid);

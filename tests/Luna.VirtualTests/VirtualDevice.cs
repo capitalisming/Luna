@@ -36,6 +36,7 @@ internal sealed class VirtualDevice
     public DeviceCapabilities Features;
     public volatile bool Attached = true;
     public int OpenSessions;
+    private int unit;
     public readonly SemaphoreSlim Reached = new(0);
 
     public VirtualDevice(VirtualBus bus, DeviceModel model, string id, Transport transport, Sound sound, DeviceCapabilities features, int? battery)
@@ -55,6 +56,12 @@ internal sealed class VirtualDevice
             foreach (var glitch in planned)
                 (glitches.TryGetValue(call, out var queue) ? queue : glitches[call] = new()).Enqueue(glitch);
     }
+
+    /// <summary>Another unit in the same port: Windows keeps the id, only the key differs. Old sessions lose their device.</summary>
+    public void Replace() => Identity = Identity with { StableKey = $"key-{Identity.InstanceId}-{Interlocked.Increment(ref unit)}" };
+    /// <summary>Windows does not give the key for a while, or gives it again.</summary>
+    public void HideKey(bool hidden) =>
+        Identity = Identity with { StableKey = hidden ? null : "key-" + Identity.InstanceId + (unit == 0 ? "" : "-" + unit) };
 
     public void Heal()
     {
@@ -81,17 +88,17 @@ internal sealed class VirtualDevice
         int number = Interlocked.Increment(ref bus.Sessions);
         await PassAsync(number, Call.Open, null, token).ConfigureAwait(false);
         Interlocked.Increment(ref OpenSessions);
-        return new Session(this, number);
+        return new Session(this, number, unit);
     }
 
-    private async Task<Glitch> PassAsync(int session, Call call, Change? change, CancellationToken token)
+    private async Task<Glitch> PassAsync(int session, Call call, Change? change, CancellationToken token, int? opened = null)
     {
         bus.Record(Identity.InstanceId, session, call, change);
         if (Interlocked.Increment(ref running) != 1) bus.Report($"{Identity.InstanceId}: two calls at once, {call}");
         try
         {
             token.ThrowIfCancellationRequested();
-            if (!Attached) throw new DeviceException(Fault.Removed);
+            if (!Attached || opened != null && opened != unit) throw new DeviceException(Fault.Removed);
             var glitch = Take(call);
             var wait = Volatile.Read(ref stuck).Task;
             Reached.Release();
@@ -112,14 +119,14 @@ internal sealed class VirtualDevice
         finally { Interlocked.Decrement(ref running); }
     }
 
-    private sealed class Session(VirtualDevice device, int number) : ISoundSession
+    private sealed class Session(VirtualDevice device, int number, int opened) : ISoundSession
     {
         private int closed;
 
         private async Task<Reading> QueryAsync(Call call, CancellationToken token)
         {
             if (closed != 0) device.bus.Report($"{device.Identity.InstanceId}: {call} on closed session {number}");
-            return device.Now(await device.PassAsync(number, call, null, token).ConfigureAwait(false));
+            return device.Now(await device.PassAsync(number, call, null, token, opened).ConfigureAwait(false));
         }
 
         public Task<Reading> ReadAsync(CancellationToken token) => QueryAsync(Call.Read, token);
@@ -134,7 +141,7 @@ internal sealed class VirtualDevice
             if (change.In(device.Features) != Support.Supported) device.bus.Report($"{id}: received an unsupported {change.GetType().Name}");
             if (change is SetCurve { Value: var wanted } && device.Model.Equalizer?.Fits(wanted) != true)
                 device.bus.Report($"{id}: received a curve outside its limits");
-            var glitch = await device.PassAsync(number, Call.Submit, change, token).ConfigureAwait(false);
+            var glitch = await device.PassAsync(number, Call.Submit, change, token, opened).ConfigureAwait(false);
             var old = device.Sound;
             if (glitch is Glitch.HalfRestored or Glitch.HalfStuck && change is SetCurve half)
             {
@@ -214,7 +221,8 @@ internal sealed class VirtualBus : IDeviceInspector
             return [.. bus.devices.Where(d => d.Model.Id == model && d.Attached).Select(d => d.Identity)];
         }
         public Task<IDeviceSession> OpenAsync(DeviceIdentity identity, CancellationToken token) =>
-            bus.devices.First(d => d.Identity == identity).OpenAsync(token);
+            bus.devices.FirstOrDefault(d => d.Identity == identity)?.OpenAsync(token)
+            ?? Task.FromException<IDeviceSession>(new DeviceException(Fault.Removed));
     }
 
     private VirtualDevice Add(DeviceModel model, string id, Transport transport, Sound sound, DeviceCapabilities features, int? battery)

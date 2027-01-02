@@ -9,7 +9,7 @@ public sealed class ManagedDevice
     private readonly DeviceController controller;
     private readonly Scope scope;
     internal DeviceIdentity Latest;
-    private string? stableKey;
+    private string? stableKey, known;
 
     public DeviceModel Model { get; }
     public string InstanceId => Latest.InstanceId;
@@ -19,6 +19,14 @@ public sealed class ManagedDevice
     /// one and not the key in <see cref="Identity"/>.</summary>
     public string? StableKey { get => Volatile.Read(ref stableKey); internal set => Volatile.Write(ref stableKey, value); }
     public DeviceState State => controller.State;
+    /// <summary>True if another unit has taken over the InstanceId, as in the same port. Windows may not give the key for
+    /// a while, which proves nothing, so the last known one counts.</summary>
+    internal bool ReplacedBy(DeviceIdentity found) => known != null && found.StableKey != null && found.StableKey != known;
+    internal void Recognize(FoundDevice found)
+    {
+        StableKey = found.Key;
+        known = found.Identity.StableKey ?? known;
+    }
     internal bool Busy => State is { Saving: true } or { Pending: not null };
     /// <summary>A search leaves it alone: it works, is being connected, or shows how a change went wrong.</summary>
     internal bool Settled => Busy || State is { Status: Connection.Connected or Connection.Discovering or Connection.Connecting or
@@ -178,16 +186,20 @@ public sealed class DeviceManager(DeviceRegistry registry, TimeSpan? timeout = n
         // The user can only have dismissed the failure that was shown when the refresh was asked for.
         bool Kept(ManagedDevice d) => d.Busy || d.Failed && !(active && d == view.Active && ReferenceEquals(d.State, seen));
         var identities = found.Found.ToDictionary(d => d.Identity.InstanceId);
-        var kept = view.Devices.Where(d => identities.ContainsKey(d.InstanceId) || found.Failed.ContainsKey(d.Model.Id) ||
-            Kept(d)).ToArray();
+        var kept = view.Devices.Where(d => (identities.TryGetValue(d.InstanceId, out var f) ? !d.ReplacedBy(f.Identity)
+            : found.Failed.ContainsKey(d.Model.Id)) || Kept(d)).ToArray();
         var gone = view.Devices.Except(kept).ToArray();
         foreach (string id in leaving.Where(l => l.Value.IsCompleted).Select(l => l.Key).ToArray()) leaving.Remove(id);
-        var added = identities.Values.Where(f => view.Devices.All(d => d.InstanceId != f.Identity.InstanceId))
+        // Before the new devices, because one of them can have the id of a device that leaves and has to wait for it.
+        foreach (var device in gone)
+            leaving[device.InstanceId] = Task.WhenAll(leaving.GetValueOrDefault(device.InstanceId, Task.CompletedTask), device.StopAsync());
+        closing = Task.WhenAll([closing, .. gone.Select(d => leaving[d.InstanceId])]);
+        var added = identities.Values.Where(f => kept.All(d => d.InstanceId != f.Identity.InstanceId))
             .Select(f => new ManagedDevice(f.Adapter, f.Identity,
                 leaving.GetValueOrDefault(f.Identity.InstanceId, Task.CompletedTask), timeout, Notify, Report)).ToArray();
         ImmutableArray<ManagedDevice> all = [.. kept, .. added];
         foreach (var device in all)
-            if (identities.TryGetValue(device.InstanceId, out var present)) device.StableKey = present.Key;
+            if (identities.TryGetValue(device.InstanceId, out var present) && !device.ReplacedBy(present.Identity)) device.Recognize(present);
         var previous = view.Active;
         var chosen = previous != null && all.Contains(previous) ? previous
             : all.FirstOrDefault(d => d.StableKey is { } key && key == Preferred)
@@ -201,9 +213,6 @@ public sealed class DeviceManager(DeviceRegistry registry, TimeSpan? timeout = n
             var work = device.RefreshAsync(identities.TryGetValue(device.InstanceId, out var f) ? f.Identity : null);
             if (device == chosen) current = work;
         }
-        foreach (var device in gone)
-            leaving[device.InstanceId] = Task.WhenAll(leaving.GetValueOrDefault(device.InstanceId, Task.CompletedTask), device.StopAsync());
-        closing = Task.WhenAll([closing, .. gone.Select(d => leaving[d.InstanceId])]);
         var failure = found.Failed.Values.FirstOrDefault();
         Volatile.Write(ref view, new(all, chosen, failure == null ? new() : DeviceController.Failed(DeviceController.FaultOf(failure), null)));
         return current;

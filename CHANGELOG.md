@@ -19,6 +19,9 @@ Luna still controls one model, the GM01 Pro. Several devices at once were tried 
 ### Fixed
 - The result of a failed change stays visible until you refresh, also when the receiver is unplugged.
 - A curve drawn for one device cannot be applied to another.
+- A change that sleep overtook before it was sent says so. It looked as if it had been applied.
+- Another headset or receiver in the same USB port gets its own connection, and its own name and settings.
+- One damaged value in the settings file no longer hides the saved curves. Luna takes what is missing from the backup.
 - A driver that never answers does not keep Luna running after you close it.
 
 ## 0.3.0

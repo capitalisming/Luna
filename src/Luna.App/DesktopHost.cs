@@ -54,7 +54,12 @@ internal sealed class DesktopHost : IDashboardHost
             if (manager.Active is not { } device) return nobody;
             if (!seats.TryGetValue(device.InstanceId, out var seat)) seats[device.InstanceId] = seat = new();
             // The same receiver can come back as a new object.
-            if (!seat.Writing) seat.Device = device;
+            if (!seat.Writing && seat.Device != device)
+            {
+                // Another unit in the same port starts anew. Its curve says nothing about other programs.
+                if (seat.Device is { } old && old.Identity.StableKey != device.Identity.StableKey) seats[device.InstanceId] = seat = new();
+                seat.Device = device;
+            }
             return seat;
         }
     }
@@ -221,6 +226,7 @@ internal sealed class DesktopHost : IDashboardHost
             ended = seat.State.Error;
         }
         catch (DeviceException e) { ended = e.Fault; throw; }
+        catch (OperationCanceledException) { sent = false; throw; }
         finally
         {
             seat.Writing = false;

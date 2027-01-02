@@ -271,7 +271,8 @@ public partial class Dashboard : UserControl
             Badge.Visibility = Show(sim);
             FitPlot();
             Editor.Sync(sim, translated);
-            if (!sim) Editor.LoadHardware(sound?.Eq, translated, host.State.Identity?.InstanceId);
+            if (!sim) Editor.LoadHardware(sound?.Eq, translated,
+                host.State.Identity is { } unit ? unit.InstanceId + " " + unit.StableKey : null);
             SyncTone();
             DemoProfiles.Visibility = Show(sim);
             JsonProfiles.Visibility = Show(!sim);
@@ -538,7 +539,7 @@ public partial class Dashboard : UserControl
         }
         applying = true;
         Render();
-        bool interrupted = false;
+        string? interrupted = null;
         try
         {
             await RunAsync(async () =>
@@ -550,9 +551,10 @@ public partial class Dashboard : UserControl
                     Render();
                     if (change.Target?.InstanceId == this.target?.InstanceId) Editor.Stage(wanted.Value);
                 }
-                catch (DeviceException e) when (e.Fault is Fault.Restored or Fault.Uncertain) { interrupted = true; }
+                catch (DeviceException e) when (e.Fault is Fault.Restored or Fault.Uncertain) { interrupted = "Interrupted"; }
+                catch (OperationCanceledException) { interrupted = "NotSent"; }
             });
-            if (interrupted) failure = "Interrupted";
+            failure ??= interrupted;
         }
         finally
         {

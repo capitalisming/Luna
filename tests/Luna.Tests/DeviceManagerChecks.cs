@@ -18,8 +18,11 @@ internal static class DeviceManagerChecks
         public TaskCompletionSource? ReadGate, SubmitGate, CheckGate;
         public readonly TaskCompletionSource Submitted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool IgnoresCancellation, Nonsense;
-        public int Opens, Open, Reads, Checks;
+        public int Opens, Open, Most, Reads, Checks;
         public readonly List<Change> Changes = [];
+        /// <summary>A failure that the session finds before it notices that the unit is another one.</summary>
+        public Fault SubmitFails;
+        public void Replace(string key) => Identity = Identity with { StableKey = key };
     }
 
     private static readonly Curve Flat = new([.. Enumerable.Range(1, 10).Select(i => new Filter(Shape.Peak, i * 1000, 1, 0))], 0);
@@ -42,7 +45,7 @@ internal static class DeviceManagerChecks
         {
             var unit = Units.Single(u => u.Identity.InstanceId == device.InstanceId);
             Interlocked.Increment(ref unit.Opens);
-            Interlocked.Increment(ref unit.Open);
+            unit.Most = Math.Max(unit.Most, Interlocked.Increment(ref unit.Open));
             return Task.FromResult<IDeviceSession>(new Session(unit, device));
         }
     }
@@ -73,6 +76,7 @@ internal static class DeviceManagerChecks
             lock (unit.Changes) unit.Changes.Add(change);
             unit.Submitted.TrySetResult();
             if (unit.SubmitGate != null) await unit.SubmitGate.Task.WaitAsync(unit.IgnoresCancellation ? default : token);
+            if (unit.SubmitFails != Fault.None) throw new DeviceException(unit.SubmitFails);
             if (unit.Nonsense) return Now() with { BatteryPercent = 120 };
             if (change is SetEnc enc) unit.Sound = unit.Sound with { Enc = enc.Value };
             return Now();
@@ -103,6 +107,13 @@ internal static class DeviceManagerChecks
     private static ManagedDevice Of(DeviceManager manager, string id) => manager.Devices.Single(d => d.InstanceId == id);
     private static bool Connected(ManagedDevice device) => device.State is { Status: Connection.Connected, Stale: false };
     private static SetEnc Enc(ManagedDevice device, bool value = true) => new(device.State.Confirmed!.Sound!, value) { Target = device.State.Target };
+
+    private static async Task<string> Told(Task task)
+    {
+        try { await task.WaitAsync(Limit); return "done"; }
+        catch (OperationCanceledException) { return "cancelled"; }
+        catch (DeviceException e) { return e.Fault.ToString(); }
+    }
 
     private static async Task Refused(Task task, Fault expected, string what)
     {
@@ -455,6 +466,183 @@ internal static class DeviceManagerChecks
             await Until(() => manager.Devices.Length == 2 && manager.Devices.All(Connected), "settled");
             Require(a.Open == 1 && b.Open == 1, $"{a.Open} and {b.Open} open");
         });
+        // REV-001. A change that sleep or exit overtakes must not look like one that was made.
+        foreach (var (what, end) in new (string, Func<DeviceManager, Task>)[]
+            { ("sleep", m => m.SuspendAsync()), ("exit", m => m.DisposeAsync().AsTask()) })
+        {
+            await Case($"{what} right after a change: the caller learns whether it was sent", async () =>
+            {
+                int unsent = 0;
+                for (int i = 0; i < 200; i++)
+                {
+                    var unit = new Unit("a");
+                    await using var manager = await StartAsync(new(unit));
+                    var write = manager.Active!.SubmitAsync(Enc(manager.Active));
+                    var ending = end(manager);
+                    string told = await Told(write);
+                    await ending;
+                    if (unit.Changes.Count == 0) unsent++;
+                    Require(unit.Changes.Count == 0 ? told == "cancelled" : told is "done" or "Uncertain", $"run {i}: {told} after {unit.Changes.Count} calls");
+                }
+                Require(unsent > 0, "never overtaken, so nothing was tested");
+            });
+            await Case($"{what} while a change waits for its turn cancels it", async () =>
+            {
+                var unit = new Unit("a");
+                await using var manager = await StartAsync(new(unit));
+                using ManualResetEventSlim started = new(), ended = new();
+                void Hold()
+                {
+                    if (manager.State is not { Saving: true }) return;
+                    started.Set();
+                    ended.Wait(Limit);
+                }
+                manager.Changed += Hold;
+                var write = manager.Active!.SubmitAsync(Enc(manager.Active));
+                Require(started.Wait(Limit), "not started");
+                var ending = end(manager);
+                ended.Set();
+                string told = await Told(write);
+                await ending;
+                Require(told == "cancelled" && unit.Changes.Count == 0, $"{told} after {unit.Changes.Count} calls");
+            });
+            await Case($"{what} during a change that still succeeds does not hide the success", async () =>
+            {
+                var unit = new Unit("a") { SubmitGate = new(TaskCreationOptions.RunContinuationsAsynchronously), IgnoresCancellation = true };
+                await using var manager = await StartAsync(new(unit));
+                var write = manager.Active!.SubmitAsync(Enc(manager.Active));
+                await unit.Submitted.Task.WaitAsync(Limit);
+                var ending = end(manager);
+                unit.SubmitGate.SetResult();
+                string told = await Told(write);
+                await ending;
+                Require(told == "done" && unit.Sound.Enc == true && unit.Open == 0, told);
+            });
+            foreach (var outcome in new[] { Fault.Restored, Fault.Uncertain })
+                await Case($"{what} during a change that ends {outcome} says so", async () =>
+                {
+                    var unit = new Unit("a") { SubmitGate = new(TaskCreationOptions.RunContinuationsAsynchronously), IgnoresCancellation = true };
+                    await using var manager = await StartAsync(new(unit));
+                    var write = manager.Active!.SubmitAsync(Enc(manager.Active));
+                    await unit.Submitted.Task.WaitAsync(Limit);
+                    var ending = end(manager);
+                    unit.Failure = outcome;
+                    unit.SubmitGate.SetResult();
+                    string told = await Told(write);
+                    await ending;
+                    Require(told == outcome.ToString(), told);
+                });
+        }
+
+        // REV-002. Windows can give another unit in the same port the same InstanceId.
+        await Case("another unit under the same id gets its own session after the old one is closed", async () =>
+        {
+            Unit a = new("a", key: "A"), other = new("b", key: "B");
+            await using var manager = await StartAsync(new(a, other));
+            var old = Of(manager, "a");
+            var late = Enc(old);
+            a.Replace("C");
+            await manager.RefreshAsync(false);
+            await Until(() => a.Opens == 2 && manager.Devices.All(Connected), "the new unit connects");
+            var now = Of(manager, "a");
+            Require(now != old && now.StableKey == "C" && now.State.Identity == a.Identity && manager.Active == Of(manager, "b"), "still the old unit: " + now.StableKey);
+            Require(a.Most == 1 && a.Open == 1 && other.Opens == 1, $"{a.Most} sessions at once, {other.Opens} of the other device");
+            await Refused(now.SubmitAsync(late), Fault.Invalid, "a change for the old unit");
+            await Refused(old.SubmitAsync(late), Fault.Removed, "a change through the old unit");
+            Require(a.Changes.Count == 0, "written to the wrong unit");
+        });
+        await Case("the new unit waits for a call of the old one that hangs", async () =>
+        {
+            var a = new Unit("a", key: "A");
+            await using var manager = await StartAsync(new(a));
+            a.CheckGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var check = manager.Active!.CheckAsync();
+            await Until(() => a.Checks == 1, "check started");
+            a.Replace("B");
+            var refresh = manager.RefreshAsync(false);
+            await Until(() => manager.State.Status == Connection.Connecting, "the new unit waits");
+            await Task.Delay(30);
+            Require(a.Opens == 1 && manager.Active!.StableKey == "B", $"{a.Opens} sessions");
+            a.CheckGate.SetResult();
+            await Task.WhenAll(check, refresh).WaitAsync(Limit);
+            Require(Connected(manager.Active) && a.Opens == 2 && a.Most == 1, $"{a.Opens} sessions, {a.Most} at once");
+        });
+        await Case("a key that is missing for a while replaces nothing, and a unit swapped meanwhile is noticed", async () =>
+        {
+            var a = new Unit("a", key: "A");
+            await using var manager = await StartAsync(new(a));
+            var first = manager.Active;
+            foreach (string? key in new[] { null, "A", null })
+            {
+                a.Identity = a.Identity with { StableKey = key };
+                await manager.RefreshAsync(false);
+                Require(manager.Active == first && first!.StableKey == key && a.Opens == 1, $"key {key ?? "missing"}: {manager.Active!.StableKey}, {a.Opens} sessions");
+            }
+            a.Replace("B");
+            await manager.RefreshAsync(false);
+            await Until(() => a.Opens == 2 && Connected(manager.Active!), "the new unit connects");
+            Require(manager.Active != first && manager.Active!.StableKey == "B", "still the old unit");
+        });
+        await Case("a key that appears later belongs to the same unit", async () =>
+        {
+            var a = new Unit("a");
+            await using var manager = await StartAsync(new(a));
+            a.Identity = a.Identity with { StableKey = "A" };
+            await manager.RefreshAsync(false);
+            Require(manager.Active!.StableKey == "A" && a.Opens == 1, $"{manager.Active.StableKey}, {a.Opens} sessions");
+            a.Replace("B");
+            await manager.RefreshAsync(false);
+            await Until(() => a.Opens == 2 && Connected(manager.Active!) && manager.Active!.StableKey == "B", "replaced");
+        });
+        await Case("a unit with a shared key is replaced too, its double is left alone", async () =>
+        {
+            Unit a = new("a", key: "K"), b = new("b", key: "K");
+            await using var manager = await StartAsync(new(a, b));
+            var twin = Of(manager, "b");
+            a.Replace("L");
+            await manager.RefreshAsync(false);
+            await Until(() => a.Opens == 2 && manager.Devices.All(Connected), "connected");
+            Require(Of(manager, "a").StableKey == "L" && Of(manager, "b") == twin && twin.StableKey == "K" && b.Opens == 1, "keys or sessions");
+            a.Replace("K");
+            await manager.RefreshAsync(false);
+            await Until(() => a.Opens == 3 && manager.Devices.All(Connected), "connected again");
+            Require(manager.Devices.All(d => d.StableKey == null) && a.Most == 1 && b.Opens == 1, "shared key kept");
+        });
+        await Case("two units that change places are both opened again", async () =>
+        {
+            Unit a = new("a", key: "A"), b = new("b", key: "B");
+            await using var manager = await StartAsync(new(a, b));
+            a.Replace("B");
+            b.Replace("A");
+            await manager.RefreshAsync(false);
+            await Until(() => a.Opens == 2 && b.Opens == 2 && manager.Devices.All(Connected), "connected");
+            Require(Of(manager, "a").StableKey == "B" && Of(manager, "b").StableKey == "A" && a.Most == 1 && b.Most == 1, "keys or sessions");
+        });
+        foreach (var outcome in new[] { Fault.None, Fault.Uncertain })
+            await Case($"a unit replaced during its write keeps its own key until the write has ended, outcome {outcome}", async () =>
+            {
+                Unit a = new("a", key: "A") { SubmitGate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+                await using var manager = await StartAsync(new(a));
+                var old = manager.Active!;
+                var write = old.SubmitAsync(Enc(old));
+                await a.Submitted.Task.WaitAsync(Limit);
+                a.Replace("B");
+                await manager.RefreshAsync(false);
+                Require(manager.Active == old && old.StableKey == "A" && a.Opens == 1, $"{manager.Active!.StableKey}, {a.Opens} sessions");
+                // Without a failure the old session finds another unit and ends as removed, which needs no answer from the user.
+                a.SubmitFails = outcome;
+                a.SubmitGate.SetResult();
+                await write;
+                a.SubmitFails = Fault.None;
+                await manager.RefreshAsync(false);
+                if (outcome != Fault.None)
+                {
+                    Require(manager.Active == old && old.StableKey == "A" && old.State.Error == outcome, "the failure is hidden: " + manager.State);
+                    await manager.RefreshAsync();
+                }
+                await Until(() => a.Opens == 2 && Connected(manager.Active!), "the new unit connects");
+                Require(manager.Active!.StableKey == "B" && a.Most == 1, "key or sessions");
+            });
         await Case("stopping waits for a write and releases everything", async () =>
         {
             Unit a = new("a") { SubmitGate = new(TaskCreationOptions.RunContinuationsAsynchronously), IgnoresCancellation = true }, b = new("b");

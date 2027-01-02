@@ -40,7 +40,7 @@ internal static class MigrationChecks
         Require(!again.Recovered, when + ": second start reports a problem");
     }
 
-    internal static async Task RunAsync(Func<string, Func<Task>, Task> run, Func<string, string, Func<Task>, Task> known)
+    internal static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         Task Case(string name, Func<string, string, Task> body) => run("migration: " + name, () => InFolder(body));
 
@@ -113,13 +113,79 @@ internal static class MigrationChecks
             var loaded = await new LocalStore(folder).LoadAsync("en");
             Require(loaded is { ReadOnly: false, Data: { Window: null, Settings: { Transparency: 60, Language: "ru" }, Curves.Length: 2 } }, loaded.Data.Settings.ToString());
         });
-        await known("QA-007", "migration: one bad setting does not hide the user's curves", () => InFolder(async (folder, file) =>
+        foreach (var (name, spoil) in new (string, Action<JsonNode>)[]
+        {
+            ("one bad setting", j => j["Settings"]!["Transparency"] = "much"),
+            ("a setting with broken text", j => j["Settings"]!["Language"] = "@@"),
+            ("settings of another type", j => j["Settings"] = 5),
+            ("a bad window position", j => j["Window"]!["X"] = "left"),
+            ("a bad demo profile", j => j["Profiles"]![0]!["DemoLevel"] = "high"),
+            ("demo profiles of another type", j => j["Profiles"] = "none"),
+            ("a bad active device", j => j["ActiveDevice"] = 7),
+            ("devices of another type", j => j["Devices"] = true)
+        })
+        {
+            string Spoiled()
+            {
+                var json = JsonNode.Parse(Original)!;
+                spoil(json);
+                return json.ToJsonString().Replace("@@", "\\uD800");
+            }
+            await Case($"QA-007, {name} does not hide the user's curves", async (folder, file) =>
+            {
+                string broken = Spoiled();
+                File.WriteAllText(file, broken);
+                var store = new LocalStore(folder);
+                var loaded = await store.LoadAsync("en");
+                Require(loaded is { Recovered: true, ReadOnly: false, Data.Curves.Length: 2 }, $"{loaded.Data.Curves?.Length ?? 0} of 2 curves shown, {loaded.Recovered}");
+                await store.SaveAsync(loaded.Data);
+                await store.SaveAsync(loaded.Data);
+                Require(Directory.GetFiles(folder).Any(f => File.ReadAllText(f) == broken), "original lost");
+                var again = await new LocalStore(folder).LoadAsync("en");
+                Require(again is { Recovered: false, Data.Curves.Length: 2 }, "not saved");
+            });
+            await Case($"QA-007, {name} is taken from the backup, newer curves stay", async (folder, file) =>
+            {
+                var backup = JsonNode.Parse(Original)!;
+                backup["Curves"]!.AsArray().RemoveAt(1);
+                File.WriteAllText(file + ".bak", backup.ToJsonString());
+                File.WriteAllText(file, Spoiled());
+                var loaded = await new LocalStore(folder).LoadAsync("en");
+                Require(loaded.Recovered, "not reported");
+                Complete(loaded, name);
+            });
+        }
+        await Case("QA-007, a curve broken in the file is taken from the backup", async (folder, file) =>
         {
             var json = JsonNode.Parse(Original)!;
-            json["Settings"]!["Transparency"] = "much";
+            json["Curves"]![1]!["Curve"]!["Preamp"] = "loud";
             File.WriteAllText(file, json.ToJsonString());
-            var loaded = await new LocalStore(folder).LoadAsync("en");
-            Require(loaded.Data.Curves?.Length == 2, $"{loaded.Data.Curves?.Length ?? 0} of 2 curves shown");
-        }));
+            File.WriteAllText(file + ".bak", Original);
+            Complete(await new LocalStore(folder).LoadAsync("en"), "curve");
+        });
+        await Case("QA-007, a file of a newer Luna is not touched, whatever else is wrong in it", async (folder, file) =>
+        {
+            foreach (var change in new Action<JsonNode>[] { j => j["Schema"] = 5, j => j["Profiles"]![0]!["Schema"] = 2 })
+                foreach (bool beside in new[] { false, true })
+                {
+                    var json = JsonNode.Parse(Original)!;
+                    json["Settings"]!["Transparency"] = "much";
+                    string damaged = json.ToJsonString();
+                    change(json);
+                    json["Profiles"]![0]!["DemoLevel"] = "high";
+                    string newer = json.ToJsonString();
+                    // Beside a damaged file the newer one is the backup, which a save would replace.
+                    string path = beside ? file + ".bak" : file;
+                    File.Delete(file + ".bak");
+                    File.WriteAllText(file, damaged);
+                    File.WriteAllText(path, newer);
+                    var store = new LocalStore(folder);
+                    var loaded = await store.LoadAsync("en");
+                    Require(loaded.ReadOnly && loaded.Data.Curves?.Length == (beside ? 2 : null), $"{loaded.ReadOnly}, {loaded.Data.Curves?.Length} curves");
+                    try { await store.SaveAsync(loaded.Data); Require(false, "saved"); }
+                    catch (IOException) { }
+                    Require(File.ReadAllText(path) == newer, "changed");
+                }
+        });
     }
 }
