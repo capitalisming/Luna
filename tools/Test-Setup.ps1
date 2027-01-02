@@ -1,6 +1,7 @@
 #requires -Version 5.1
 # Installs, updates and removes LunaSetup.exe for real in the current user's profile. Meant for CI.
-param([string]$Setup, [string]$Zip, [switch]$OnThisPc)
+# -Previous takes the setup of a released older version and adds the update from it.
+param([string]$Setup, [string]$Zip, [string]$Previous, [switch]$OnThisPc)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
@@ -45,6 +46,7 @@ if (!$Setup) { $Setup = Join-Path $repo 'artifacts/LunaSetup.exe' }
 if (!$Zip) { $Zip = Join-Path $repo "artifacts/Luna-$version-win-x64.zip" }
 $Setup = (Resolve-Path -LiteralPath $Setup).ProviderPath
 $Zip = (Resolve-Path -LiteralPath $Zip).ProviderPath
+if ($Previous) { $Previous = (Resolve-Path -LiteralPath $Previous).ProviderPath }
 
 $script:failed = 0
 $script:step = 0
@@ -72,10 +74,10 @@ function Invoke-Limited([string]$file, [string[]]$arguments, [int]$seconds, [str
     }
     $process.ExitCode
 }
-function Install([string]$name, [string[]]$extra) {
+function Install([string]$name, [string[]]$extra, [string]$file = $Setup) {
     $script:step++
     $script:log = Join-Path $temp "$($script:step).log"
-    $code = Invoke-Limited $Setup (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$($script:log)`"") + $extra) 90
+    $code = Invoke-Limited $file (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$($script:log)`"") + $extra) 90
     Check "$name`: setup exit code $code" { $code -eq 0 }
     if ($code -ne 0) {
         Get-Content $script:log -Tail 15 -ErrorAction SilentlyContinue | Write-Host
@@ -253,6 +255,51 @@ try {
         !(Test-Path "$custom\Luna.exe") -and !(Test-Path $menu) -and !@(Get-UserEntry).Count
     }
     Check 'foreign folder: uninstall keeps its files' { Test-Foreign }
+
+    if ($Previous) {
+        $file = "$data\Desktop\luna.json"
+        Get-ChildItem "$data\Desktop" -Filter 'luna.json*' | Remove-Item -Force
+        $bands = (0..9 | ForEach-Object { '{"Shape":2,"Hertz":' + (100 + $_ * 1000) + ',"Quality":1.25,"Gain":' + ($_ - 5) + '}' }) -join ','
+        [IO.File]::WriteAllText($file, '{"Settings":{"Language":"ru","Theme":2,"CloseToTray":true,"Diagnostics":false,"LowBattery":false,"Transparency":37},' +
+            '"Profiles":[],"Window":null,"Schema":3,"Curves":[{"Id":"7d1c1c5e-4c53-4a4e-8a52-0c1b6c3a1f02","Name":"Bass","Curve":{"Bands":[' + $bands +
+            '],"Preamp":-4.5},"ModifiedAt":"2027-01-01T10:00:00+06:00"}]}')
+        function Test-Data([int]$schema) {
+            $json = Get-Content $file -Raw | ConvertFrom-Json
+            $curve = @($json.Curves)
+            $json.Schema -eq $schema -and $json.Settings.Transparency -eq 37 -and $json.Settings.Theme -eq 2 -and !$json.Settings.LowBattery -and
+            $json.Settings.Language -eq 'ru' -and $curve.Count -eq 1 -and $curve[0].Name -ceq 'Bass' -and $curve[0].Curve.Preamp -eq -4.5 -and
+            (@($curve[0].Curve.Bands | ForEach-Object { $_.Gain }) -join ' ') -eq '-5 -4 -3 -2 -1 0 1 2 3 4'
+        }
+
+        Install 'older release' '/LANG=ru', '/TASKS="desktopicon"' $Previous
+        $old = @(Get-UserEntry)[0].GetValue('DisplayVersion')
+        Check "older release: $old is older than $version" { [version]$old -lt [version]$version }
+        New-ItemProperty $run -Name Luna -Value $own -PropertyType String -Force | Out-Null
+        $app = Start-Tray $exe
+        Check "from $old`: it is in the tray" { !$app.HasExited }
+        Install "from $old" @()
+        Check "from $old`: it was closed" { $app.WaitForExit(10000) }
+        if (!$app.HasExited) { $app.Kill(); $null = $app.WaitForExit(10000) }
+        Test-Installed "from $old" $system
+        Check "from $old`: desktop shortcut kept" { Test-Shortcut $desktop }
+        Check "from $old`: autostart kept" { (Get-Autostart) -ceq $own }
+        Check "from $old`: settings and curve not touched by setup" { Test-Data 3 }
+
+        $before = [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
+        $app = Start-Tray $exe
+        Check "from $old`: the new version runs" { !$app.HasExited }
+        # Setup closes Luna, which saves on the way out.
+        Install "first run after $old" @()
+        Check "first run after $old`: Luna was closed" { $app.WaitForExit(10000) }
+        if (!$app.HasExited) { $app.Kill(); $null = $app.WaitForExit(10000) }
+        Check "first run after $old`: settings and curve migrated" { Test-Data 4 }
+        Check "first run after $old`: the old file is kept byte for byte" { [Convert]::ToBase64String([IO.File]::ReadAllBytes("$file.v3")) -ceq $before }
+        $code = Uninstall
+        Check "uninstall after $old`: exit code $code" { $code -eq 0 }
+        Test-Removed "uninstall after $old"
+        Check "uninstall after $old`: own autostart removed" { $null -eq (Get-Autostart) }
+        Check "uninstall after $old`: settings and curve kept" { Test-Data 4 }
+    }
 }
 catch {
     Write-Host "FAIL  $($_.Exception.Message)"

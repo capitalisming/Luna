@@ -31,5 +31,11 @@ jobs:
           if ($setup.ExitCode) { throw "Inno Setup: $($setup.ExitCode)" }
       - run: ./tools/Publish.ps1
         shell: pwsh
-      - run: ./tools/Test-Setup.ps1
+      - name: Get the released 0.3.0
+        shell: pwsh
+        run: |
+          $file = "$env:RUNNER_TEMP/LunaSetup-0.3.0.exe"
+          Invoke-WebRequest https://github.com/capitalisming/Luna/releases/download/v0.3.0/LunaSetup.exe -OutFile $file
+          if ((Get-FileHash $file).Hash -ne '28c28ef5ab9a1faab85396208874ec47d03de758d27d497e57fe4dd91adc4797') { throw 'unexpected installer' }
+      - run: ./tools/Test-Setup.ps1 -Previous "$env:RUNNER_TEMP/LunaSetup-0.3.0.exe"
         shell: powershell
