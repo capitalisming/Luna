@@ -220,6 +220,23 @@ internal static class CurveChecks
         return Task.CompletedTask;
     }
 
+    private static Task VanishedAsync()
+    {
+        var left = MoondropBackend.Identify([new(7, 4), new(8, 4)], node => node == 7 ? null : Guid.NewGuid());
+        Require(left.Length == 1 && MoondropBackend.Node(left[0]) == 8, $"{left.Length} receivers left");
+        // No device has this number, so Windows is asked about nothing real.
+        if (OperatingSystem.IsWindows()) Require(HidInventory.FindContainer(uint.MaxValue) == null, "a missing node has a container");
+        return Task.CompletedTask;
+    }
+
+    // Nothing tells which receiver a cabled headset belongs to.
+    private static Task OneReceiverAsync()
+    {
+        static bool Cabled(params int[] sizes) => MoondropBackend.Cabled(sizes.Index().ToDictionary(s => (uint)s.Index, s => s.Item));
+        Require(Cabled(4, 1) && Cabled(1) && !Cabled(4) && !Cabled(4, 4, 1), "wrong reason");
+        return Task.CompletedTask;
+    }
+
     private static Task LockAsync()
     {
         var alone = Gm01Reader.LockNames(7, [new(7, 4), new(9, 1)]);
@@ -308,6 +325,8 @@ internal static class CurveChecks
             ("instance and stable identifiers", IdentityAsync),
             ("discovery drops the cable", () => ReceiversAsync([(7, 4), (9, 1)], 7)),
             ("discovery drops the cable listed first", () => ReceiversAsync([(9, 1), (7, 4)], 7)),
+            ("discovery skips a receiver that has just left", VanishedAsync),
+            ("a cable explains a lost link only beside one receiver", OneReceiverAsync),
             ("discovery keeps a lone cable", () => ReceiversAsync([(9, 1)], 9)),
             ("discovery keeps a lone receiver", () => ReceiversAsync([(7, 4)], 7)),
             ("discovery keeps both receivers", () => ReceiversAsync([(7, 4), (8, 4), (9, 1)], 7, 8)),

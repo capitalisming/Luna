@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "lunaVersion": "0.3.0",
+  "origin": "synthetic",
+  "device": {
+    "manufacturer": null,
+    "model": null,
+    "category": "unknown",
+    "transport": "usb",
+    "identifiedBy": "none",
+    "lunaSupport": "unknown"
+  },
+  "usb": {
+    "status": "complete",
+    "vendorId": "0x1234",
+    "productId": "0x5678",
+    "revision": "0x0100",
+    "deviceClass": "0x00",
+    "deviceSubclass": "0x00",
+    "deviceProtocol": "0x00",
+    "interfaces": [
+      {
+        "number": 0,
+        "interfaceClass": "0x01",
+        "interfaceSubclass": "0x01",
+        "interfaceProtocol": "0x00"
+      },
+      {
+        "number": 3,
+        "interfaceClass": "0x03",
+        "interfaceSubclass": "0x00",
+        "interfaceProtocol": "0x00"
+      }
+    ]
+  },
+  "hid": {
+    "status": "complete",
+    "collections": [
+      {
+        "interfaceNumber": 3,
+        "usagePage": "0x000C",
+        "usageId": "0x0001",
+        "inputReportLength": 3,
+        "outputReportLength": 0,
+        "featureReportLength": 0,
+        "items": [
+          {
+            "direction": "input",
+            "kind": "buttons",
+            "reportId": "0x01",
+            "usagePage": "0x000C",
+            "usageMinimum": "0x00B5",
+            "usageMaximum": "0x00B6",
+            "reportSize": null,
+            "reportCount": null,
+            "logicalMinimum": null,
+            "logicalMaximum": null,
+            "physicalMinimum": null,
+            "physicalMaximum": null,
+            "units": null,
+            "unitExponent": null
+          }
+        ]
+      },
+      {
+        "interfaceNumber": 3,
+        "usagePage": "0x000C",
+        "usageId": "0x0001",
+        "inputReportLength": 64,
+        "outputReportLength": 64,
+        "featureReportLength": 0,
+        "items": [
+          {
+            "direction": "input",
+            "kind": "values",
+            "reportId": "0x4B",
+            "usagePage": "0xFF01",
+            "usageMinimum": "0x0000",
+            "usageMaximum": "0x0000",
+            "reportSize": 8,
+            "reportCount": 63,
+            "logicalMinimum": 0,
+            "logicalMaximum": 255,
+            "physicalMinimum": 0,
+            "physicalMaximum": 0,
+            "units": "0x00000000",
+            "unitExponent": 0
+          },
+          {
+            "direction": "input",
+            "kind": "values",
+            "reportId": "0x54",
+            "usagePage": "0xFF01",
+            "usageMinimum": "0x0000",
+            "usageMaximum": "0x0000",
+            "reportSize": 8,
+            "reportCount": 63,
+            "logicalMinimum": 0,
+            "logicalMaximum": 255,
+            "physicalMinimum": 0,
+            "physicalMaximum": 0,
+            "units": "0x00000000",
+            "unitExponent": 0
+          },
+          {
+            "direction": "output",
+            "kind": "values",
+            "reportId": "0x4B",
+            "usagePage": "0xFF01",
+            "usageMinimum": "0x0000",
+            "usageMaximum": "0x0000",
+            "reportSize": 8,
+            "reportCount": 63,
+            "logicalMinimum": 0,
+            "logicalMaximum": 255,
+            "physicalMinimum": 0,
+            "physicalMaximum": 0,
+            "units": "0x00000000",
+            "unitExponent": 0
+          },
+          {
+            "direction": "output",
+            "kind": "values",
+            "reportId": "0x54",
+            "usagePage": "0xFF01",
+            "usageMinimum": "0x0000",
+            "usageMaximum": "0x0000",
+            "reportSize": 8,
+            "reportCount": 63,
+            "logicalMinimum": 0,
+            "logicalMaximum": 255,
+            "physicalMinimum": 0,
+            "physicalMaximum": 0,
+            "units": "0x00000000",
+            "unitExponent": 0
+          }
+        ]
+      }
+    ]
+  },
+  "bluetooth": {
+    "status": "notApplicable",
+    "classic": null,
+    "lowEnergy": null,
+    "knownServices": [],
+    "unlistedServiceCount": null
+  },
+  "audio": {
+    "status": "complete",
+    "usbAudioClass": true,
+    "endpoints": [
+      {
+        "direction": "playback",
+        "state": "active",
+        "form": "headphones"
+      }
+    ]
+  },
+  "firmwareCompatibility": {
+    "status": "unavailable",
+    "versionsKnownToLuna": []
+  },
+  "diagnosticLimitations": [
+    {
+      "section": "device",
+      "reason": "modelNotIdentified"
+    },
+    {
+      "section": "usb",
+      "reason": "interfacesGroupedByWindows"
+    },
+    {
+      "section": "hid",
+      "reason": "parsedCapabilitiesOnly"
+    },
+    {
+      "section": "firmware",
+      "reason": "firmwareNotRead"
+    }
+  ],
+  "evidence": [
+    {
+      "section": "usb",
+      "source": "windowsPnpProperties"
+    },
+    {
+      "section": "hid",
+      "source": "windowsHidParser"
+    },
+    {
+      "section": "audio",
+      "source": "windowsAudioEndpoints"
+    }
+  ]
+}

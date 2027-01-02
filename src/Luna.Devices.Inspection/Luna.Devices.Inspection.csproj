@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Luna.Core/Luna.Core.csproj" />
+    <EmbeddedResource Include="known-devices.json" LogicalName="known-devices.json" />
+  </ItemGroup>
+</Project>

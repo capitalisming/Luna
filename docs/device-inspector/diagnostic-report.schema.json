@@ -1,0 +1,710 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Luna device diagnostic report",
+  "description": "Version 1. Unknown properties are forbidden on purpose. See PRIVACY_MODEL.md before adding one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "lunaVersion",
+    "origin",
+    "device",
+    "usb",
+    "hid",
+    "bluetooth",
+    "audio",
+    "firmwareCompatibility",
+    "diagnosticLimitations",
+    "evidence"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "lunaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}){2}$"
+    },
+    "origin": {
+      "enum": [
+        "hardware",
+        "synthetic"
+      ]
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manufacturer",
+        "model",
+        "category",
+        "transport",
+        "identifiedBy",
+        "lunaSupport"
+      ],
+      "properties": {
+        "manufacturer": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9 .-]{1,40}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9 .-]{1,40}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "category": {
+          "enum": [
+            "unknown",
+            "headset",
+            "headphone",
+            "inEar",
+            "trueWireless",
+            "usbDac",
+            "speaker",
+            "other"
+          ]
+        },
+        "transport": {
+          "enum": [
+            "usb",
+            "bluetooth"
+          ]
+        },
+        "identifiedBy": {
+          "enum": [
+            "none",
+            "usbId",
+            "usbIdAndName",
+            "bluetoothName"
+          ]
+        },
+        "lunaSupport": {
+          "enum": [
+            "unknown",
+            "research",
+            "supported"
+          ]
+        }
+      }
+    },
+    "usb": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "vendorId",
+        "productId",
+        "revision",
+        "deviceClass",
+        "deviceSubclass",
+        "deviceProtocol",
+        "interfaces"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "unavailable",
+            "notApplicable"
+          ]
+        },
+        "vendorId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^0x[0-9A-F]{4}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "productId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^0x[0-9A-F]{4}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^0x[0-9A-F]{4}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deviceClass": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^0x[0-9A-F]{2}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deviceSubclass": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^0x[0-9A-F]{2}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deviceProtocol": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^0x[0-9A-F]{2}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interfaces": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "number",
+              "interfaceClass",
+              "interfaceSubclass",
+              "interfaceProtocol"
+            ],
+            "properties": {
+              "number": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "interfaceClass": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^0x[0-9A-F]{2}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "interfaceSubclass": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^0x[0-9A-F]{2}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "interfaceProtocol": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^0x[0-9A-F]{2}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "hid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "collections"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "unavailable",
+            "notApplicable"
+          ]
+        },
+        "collections": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "interfaceNumber",
+              "usagePage",
+              "usageId",
+              "inputReportLength",
+              "outputReportLength",
+              "featureReportLength",
+              "items"
+            ],
+            "properties": {
+              "interfaceNumber": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "usagePage": {
+                "type": "string",
+                "pattern": "^0x[0-9A-F]{4}$"
+              },
+              "usageId": {
+                "type": "string",
+                "pattern": "^0x[0-9A-F]{4}$"
+              },
+              "inputReportLength": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "outputReportLength": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "featureReportLength": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "maxItems": 1024,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "direction",
+                    "kind",
+                    "reportId",
+                    "usagePage",
+                    "usageMinimum",
+                    "usageMaximum",
+                    "reportSize",
+                    "reportCount",
+                    "logicalMinimum",
+                    "logicalMaximum",
+                    "physicalMinimum",
+                    "physicalMaximum",
+                    "units",
+                    "unitExponent"
+                  ],
+                  "properties": {
+                    "direction": {
+                      "enum": [
+                        "input",
+                        "output",
+                        "feature"
+                      ]
+                    },
+                    "kind": {
+                      "enum": [
+                        "buttons",
+                        "values"
+                      ]
+                    },
+                    "reportId": {
+                      "type": "string",
+                      "pattern": "^0x[0-9A-F]{2}$"
+                    },
+                    "usagePage": {
+                      "type": "string",
+                      "pattern": "^0x[0-9A-F]{4}$"
+                    },
+                    "usageMinimum": {
+                      "type": "string",
+                      "pattern": "^0x[0-9A-F]{4}$"
+                    },
+                    "usageMaximum": {
+                      "type": "string",
+                      "pattern": "^0x[0-9A-F]{4}$"
+                    },
+                    "reportSize": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reportCount": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "logicalMinimum": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "logicalMaximum": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "physicalMinimum": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "physicalMaximum": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "units": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^0x[0-9A-F]{8}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "unitExponent": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "bluetooth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "classic",
+        "lowEnergy",
+        "knownServices",
+        "unlistedServiceCount"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "unavailable",
+            "notApplicable"
+          ]
+        },
+        "classic": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lowEnergy": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "knownServices": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "uuid",
+              "name"
+            ],
+            "properties": {
+              "uuid": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9 .-]{1,40}$"
+              }
+            }
+          }
+        },
+        "unlistedServiceCount": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "usbAudioClass",
+        "endpoints"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "unavailable",
+            "notApplicable"
+          ]
+        },
+        "usbAudioClass": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "endpoints": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "direction",
+              "state",
+              "form"
+            ],
+            "properties": {
+              "direction": {
+                "enum": [
+                  "playback",
+                  "recording"
+                ]
+              },
+              "state": {
+                "enum": [
+                  "active",
+                  "disabled",
+                  "notPresent",
+                  "unplugged"
+                ]
+              },
+              "form": {
+                "enum": [
+                  "unknown",
+                  "remote",
+                  "speakers",
+                  "lineLevel",
+                  "headphones",
+                  "microphone",
+                  "headset",
+                  "handset",
+                  "digital",
+                  "spdif",
+                  "display"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "firmwareCompatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "versionsKnownToLuna"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "unavailable",
+            "notApplicable"
+          ]
+        },
+        "versionsKnownToLuna": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}){1,3}$"
+          }
+        }
+      }
+    },
+    "diagnosticLimitations": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "section",
+          "reason"
+        ],
+        "properties": {
+          "section": {
+            "enum": [
+              "device",
+              "usb",
+              "hid",
+              "bluetooth",
+              "audio",
+              "firmware"
+            ]
+          },
+          "reason": {
+            "enum": [
+              "modelNotIdentified",
+              "controlLayoutDiffers",
+              "controlLayoutNotConfirmed",
+              "interfacesGroupedByWindows",
+              "parsedCapabilitiesOnly",
+              "servicesFromWindowsCache",
+              "firmwareNotRead",
+              "sharedContainer",
+              "noData",
+              "accessDenied",
+              "inUse",
+              "interfaceUnavailable",
+              "invalidData",
+              "tooMuchData",
+              "timedOut",
+              "deviceDisconnected",
+              "windowsError"
+            ]
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "section",
+          "source"
+        ],
+        "properties": {
+          "section": {
+            "enum": [
+              "device",
+              "usb",
+              "hid",
+              "bluetooth",
+              "audio",
+              "firmware"
+            ]
+          },
+          "source": {
+            "enum": [
+              "windowsPnpProperties",
+              "windowsHidParser",
+              "windowsAudioEndpoints",
+              "lunaCatalog"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

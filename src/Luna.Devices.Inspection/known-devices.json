@@ -1,0 +1,980 @@
+{
+  "version": 1,
+  "devices": [
+    {
+      "id": "moondrop.gm01-pro",
+      "manufacturer": "MOONDROP",
+      "model": "GM01 Pro",
+      "category": "headset",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x0133"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvHeadset",
+      "documentedCapabilities": [
+        "parametricEq",
+        "battery",
+        "enc",
+        "led",
+        "voicePrompts",
+        "outputGain"
+      ],
+      "knownFirmware": [
+        "1.5.3"
+      ],
+      "evidence": "verifiedOnHardware",
+      "support": "supported",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.gaming-maestro",
+      "manufacturer": "MOONDROP",
+      "model": "Gaming Maestro",
+      "category": "headset",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x012D"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvHeadset",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.chu-ii-dsp",
+      "manufacturer": "MOONDROP",
+      "model": "CHU II DSP",
+      "category": "inEar",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x31B2",
+          "productId": "0x0113",
+          "productName": "Chu2 DSP"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "ktMicro",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "communityReported",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/",
+        "https://github.com/Chronosauros/contour/tree/10c98fce33581c79cbdaf5c03fce0e4ab1c284fe"
+      ]
+    },
+    {
+      "id": "moondrop.dawn-pro",
+      "manufacturer": "MOONDROP",
+      "model": "Dawn Pro",
+      "category": "usbDac",
+      "transports": [
+        "usbVendor"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x2FC6",
+          "productId": "0xF06A"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "comtrue",
+      "documentedCapabilities": [
+        "volume",
+        "outputGain",
+        "dacFilter",
+        "led"
+      ],
+      "knownFirmware": [],
+      "evidence": "sourceCodeVerified",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://moondroplab.com/en-products/dawn-pro",
+        "https://github.com/Tommy-Geenexus/usb-dongle-control/tree/db4dd4fee707571d20d34eb2029db9fe54a51a3f"
+      ]
+    },
+    {
+      "id": "moondrop.dawn-35",
+      "manufacturer": "MOONDROP",
+      "model": "Dawn 3.5mm",
+      "category": "usbDac",
+      "transports": [
+        "usbVendor"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x2FC6",
+          "productId": "0xF068"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "comtrue",
+      "documentedCapabilities": [
+        "volume",
+        "outputGain",
+        "dacFilter",
+        "led"
+      ],
+      "knownFirmware": [],
+      "evidence": "sourceCodeVerified",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://github.com/Tommy-Geenexus/usb-dongle-control/tree/db4dd4fee707571d20d34eb2029db9fe54a51a3f"
+      ]
+    },
+    {
+      "id": "moondrop.dawn-44",
+      "manufacturer": "MOONDROP",
+      "model": "Dawn 4.4mm",
+      "category": "usbDac",
+      "transports": [
+        "usbVendor"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x2FC6",
+          "productId": "0xF067"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "comtrue",
+      "documentedCapabilities": [
+        "volume",
+        "outputGain",
+        "dacFilter",
+        "led"
+      ],
+      "knownFirmware": [],
+      "evidence": "sourceCodeVerified",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://github.com/Tommy-Geenexus/usb-dongle-control/tree/db4dd4fee707571d20d34eb2029db9fe54a51a3f"
+      ]
+    },
+    {
+      "id": "moondrop.moonriver-2-ti",
+      "manufacturer": "MOONDROP",
+      "model": "Moonriver 2 Ti",
+      "category": "usbDac",
+      "transports": [
+        "usbVendor"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x2FC6",
+          "productId": "0xF06B"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "comtrue",
+      "documentedCapabilities": [
+        "volume",
+        "outputGain",
+        "dacFilter",
+        "led"
+      ],
+      "knownFirmware": [],
+      "evidence": "sourceCodeVerified",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://moondroplab.com/en-products/moonriver2-ti",
+        "https://github.com/Tommy-Geenexus/usb-dongle-control/tree/db4dd4fee707571d20d34eb2029db9fe54a51a3f"
+      ]
+    },
+    {
+      "id": "moondrop.may",
+      "manufacturer": "MOONDROP",
+      "model": "MAY",
+      "category": "inEar",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x1497"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "synopsys",
+      "documentedCapabilities": [
+        "parametricEq",
+        "factoryPresets"
+      ],
+      "knownFirmware": [],
+      "evidence": "communityReported",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://moondroplab.com/en-products/may",
+        "https://github.com/Chronosauros/contour/tree/10c98fce33581c79cbdaf5c03fce0e4ab1c284fe"
+      ]
+    },
+    {
+      "id": "moondrop.dusk",
+      "manufacturer": "MOONDROP",
+      "model": "DUSK",
+      "category": "inEar",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x1499"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "synopsys",
+      "documentedCapabilities": [
+        "parametricEq",
+        "factoryPresets"
+      ],
+      "knownFirmware": [],
+      "evidence": "communityReported",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://github.com/Chronosauros/contour/tree/10c98fce33581c79cbdaf5c03fce0e4ab1c284fe"
+      ]
+    },
+    {
+      "id": "moondrop.rays",
+      "manufacturer": "MOONDROP",
+      "model": "Rays",
+      "category": "inEar",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x011B"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.marigold",
+      "manufacturer": "MOONDROP",
+      "model": "Marigold",
+      "category": "inEar",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x011C"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.dawn-pro-2",
+      "manufacturer": "MOONDROP",
+      "model": "Dawn Pro 2",
+      "category": "usbDac",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x011D"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.ag-rays",
+      "manufacturer": "MOONDROP",
+      "model": "AG Rays",
+      "category": "inEar",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x011E"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.dha15",
+      "manufacturer": "MOONDROP",
+      "model": "DHA15",
+      "category": "usbDac",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x0120"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.position",
+      "manufacturer": "MOONDROP",
+      "model": "Position",
+      "category": "inEar",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x0123"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.inn-deco75",
+      "manufacturer": "MOONDROP",
+      "model": "INN Deco75-DH Audio",
+      "category": "other",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x012A"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.deco-audio-system",
+      "manufacturer": "MOONDROP",
+      "model": "Deco Audio System",
+      "category": "other",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x012B"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.blue-rose",
+      "manufacturer": "MOONDROP",
+      "model": "BLUE ROSE",
+      "category": "other",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x0131"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.moonriver-3",
+      "manufacturer": "MOONDROP",
+      "model": "Moonriver 3",
+      "category": "usbDac",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x43DA"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.freedsp-pro",
+      "manufacturer": "MOONDROP",
+      "model": "FreeDSP Pro",
+      "category": "other",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x98D3"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.freedsp-mini",
+      "manufacturer": "MOONDROP",
+      "model": "FreeDSP Mini",
+      "category": "other",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x98D4"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.es-combo",
+      "manufacturer": "MOONDROP",
+      "model": "E.S. combo",
+      "category": "other",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x98D5"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvMain",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.mm3a",
+      "manufacturer": "MOONDROP",
+      "model": "MM3A",
+      "category": "speaker",
+      "transports": [
+        "usbHid",
+        "bluetoothLe"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x012E"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvVariant",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.echo-bp",
+      "manufacturer": "MOONDROP",
+      "model": "Echo-BP",
+      "category": "usbDac",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x0F05"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "spvVariant",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.old-fashioned",
+      "manufacturer": "MOONDROP",
+      "model": "Old Fashioned",
+      "category": "inEar",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x0122"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "ktMicro",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "officialDocumentation",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://hub.moondroplab.com/"
+      ]
+    },
+    {
+      "id": "moondrop.freedsp",
+      "manufacturer": "MOONDROP",
+      "model": "FreeDSP",
+      "category": "other",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x1496"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "synopsys",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "sourceCodeVerified",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://github.com/potatosalad775/eqcaps/tree/1922145ab3d82dae106728cdaf542c76b769263f"
+      ]
+    },
+    {
+      "id": "moondrop.echo-b",
+      "manufacturer": "MOONDROP",
+      "model": "Echo-B",
+      "category": "usbDac",
+      "transports": [
+        "usbHid"
+      ],
+      "usb": [
+        {
+          "vendorId": "0x35D8",
+          "productId": "0x149B"
+        }
+      ],
+      "bluetoothNames": [],
+      "controlFamily": "synopsys",
+      "documentedCapabilities": [
+        "parametricEq"
+      ],
+      "knownFirmware": [],
+      "evidence": "sourceCodeVerified",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://github.com/potatosalad775/eqcaps/tree/1922145ab3d82dae106728cdaf542c76b769263f"
+      ]
+    },
+    {
+      "id": "moondrop.space-travel",
+      "manufacturer": "MOONDROP",
+      "model": "Space Travel",
+      "category": "trueWireless",
+      "transports": [
+        "bluetoothClassic",
+        "bluetoothLe"
+      ],
+      "usb": [],
+      "bluetoothNames": [
+        "Moondrop Space Travel",
+        "MOONDROP Space Travel",
+        "Space Travel"
+      ],
+      "controlFamily": "gaia",
+      "documentedCapabilities": [
+        "factoryPresets"
+      ],
+      "knownFirmware": [],
+      "evidence": "communityReported",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://moondroplab.com/en-products/space-travel",
+        "https://github.com/shitodcy/moondrop-space-travel-linux/tree/2e1c91782631a7955ab03d848c82169256f0f979"
+      ]
+    },
+    {
+      "id": "moondrop.space-travel-2",
+      "manufacturer": "MOONDROP",
+      "model": "Space Travel 2",
+      "category": "trueWireless",
+      "transports": [
+        "bluetoothClassic",
+        "bluetoothLe"
+      ],
+      "usb": [],
+      "bluetoothNames": [
+        "Space Travel 2",
+        "SPACE TRAVEL 2",
+        "MOONDROP Space Travel 2"
+      ],
+      "controlFamily": "gaia",
+      "documentedCapabilities": [
+        "parametricEq",
+        "factoryPresets",
+        "battery",
+        "anc",
+        "transparency"
+      ],
+      "knownFirmware": [],
+      "evidence": "communityReported",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://moondroplab.com/en-products/space-travel-2",
+        "https://github.com/herikk04/moondrop-pc/tree/4198d9a719d563fa65f6205ef6e7e94b1a67ae4e"
+      ]
+    },
+    {
+      "id": "moondrop.space-travel-2-ultra",
+      "manufacturer": "MOONDROP",
+      "model": "Space Travel 2 Ultra",
+      "category": "trueWireless",
+      "transports": [
+        "bluetoothClassic",
+        "bluetoothLe"
+      ],
+      "usb": [],
+      "bluetoothNames": [
+        "Space Travel 2 Ultra",
+        "SPACE TRAVEL 2 ULTRA"
+      ],
+      "controlFamily": "gaia",
+      "documentedCapabilities": [],
+      "knownFirmware": [],
+      "evidence": "sourceCodeVerified",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://github.com/Omega-Destroyer/PairFree/tree/67877f47ebce79ce2893799384f36ee48eb0e36e"
+      ]
+    },
+    {
+      "id": "moondrop.edge",
+      "manufacturer": "MOONDROP",
+      "model": "EDGE",
+      "category": "headphone",
+      "transports": [
+        "bluetoothClassic",
+        "bluetoothLe"
+      ],
+      "usb": [],
+      "bluetoothNames": [
+        "MOONDROP EDGE",
+        "MOONDROP Edge",
+        "Moondrop Edge"
+      ],
+      "controlFamily": "gaia",
+      "documentedCapabilities": [
+        "parametricEq",
+        "battery",
+        "anc",
+        "transparency",
+        "enc"
+      ],
+      "knownFirmware": [],
+      "evidence": "sourceCodeVerified",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://moondroplab.com/en-products/edge",
+        "https://github.com/jeromeof/devicePEQ/tree/f4630d2ef8a7218e850fb5a404b8c7fb91fbd289"
+      ]
+    },
+    {
+      "id": "moondrop.edge-2",
+      "manufacturer": "MOONDROP",
+      "model": "EDGE 2",
+      "category": "headphone",
+      "transports": [
+        "bluetoothClassic",
+        "bluetoothLe"
+      ],
+      "usb": [],
+      "bluetoothNames": [
+        "MOONDROP EDGE 2",
+        "MOONDROP EDGE2"
+      ],
+      "controlFamily": "gaia",
+      "documentedCapabilities": [],
+      "knownFirmware": [],
+      "evidence": "sourceCodeVerified",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://github.com/Omega-Destroyer/PairFree/tree/67877f47ebce79ce2893799384f36ee48eb0e36e"
+      ]
+    },
+    {
+      "id": "moondrop.ultrasonic",
+      "manufacturer": "MOONDROP",
+      "model": "Ultrasonic",
+      "category": "trueWireless",
+      "transports": [
+        "bluetoothClassic",
+        "bluetoothLe"
+      ],
+      "usb": [],
+      "bluetoothNames": [
+        "MOONDROP Ultrasonic"
+      ],
+      "controlFamily": "gaia",
+      "documentedCapabilities": [],
+      "knownFirmware": [],
+      "evidence": "inferred",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://moondroplab.com/en-products/ultrasonic",
+        "https://github.com/Omega-Destroyer/PairFree/tree/67877f47ebce79ce2893799384f36ee48eb0e36e"
+      ]
+    },
+    {
+      "id": "moondrop.golden-ages",
+      "manufacturer": "MOONDROP",
+      "model": "Golden Ages",
+      "category": "trueWireless",
+      "transports": [
+        "bluetoothClassic",
+        "bluetoothLe"
+      ],
+      "usb": [],
+      "bluetoothNames": [
+        "Moondrop Golden Ages",
+        "MOONDROP Golden Ages"
+      ],
+      "controlFamily": "gaia",
+      "documentedCapabilities": [
+        "anc"
+      ],
+      "knownFirmware": [],
+      "evidence": "communityReported",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://moondroplab.com/en-products/golden-ages",
+        "https://github.com/bqj6666/FxxkMoondrop/tree/1a4fa3e966547452b1e72e0aadd0c6e32e89a7a2"
+      ]
+    },
+    {
+      "id": "moondrop.golden-ages-2",
+      "manufacturer": "MOONDROP",
+      "model": "Golden Ages 2",
+      "category": "trueWireless",
+      "transports": [
+        "bluetoothClassic",
+        "bluetoothLe"
+      ],
+      "usb": [],
+      "bluetoothNames": [
+        "Moondrop Golden Ages 2",
+        "MOONDROP Golden Ages 2"
+      ],
+      "controlFamily": "gaia",
+      "documentedCapabilities": [
+        "anc",
+        "transparency"
+      ],
+      "knownFirmware": [],
+      "evidence": "communityReported",
+      "support": "research",
+      "checked": "2027-01-02",
+      "references": [
+        "https://moondroplab.com/en-products/golden-ages-2",
+        "https://github.com/bqj6666/FxxkMoondrop/tree/1a4fa3e966547452b1e72e0aadd0c6e32e89a7a2"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Luna.Devices.Inspection/Luna.Devices.Inspection.csproj" />
+    <EmbeddedResource Include="../../docs/device-inspector/diagnostic-report.schema.json" LogicalName="schema.json" />
+  </ItemGroup>
+</Project>
