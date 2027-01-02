@@ -33,7 +33,12 @@ public partial class Dashboard : UserControl
 
     private Sound? Live => !host.IsSimulator && host.State is { Status: Connection.Connected, Stale: false,
         Confirmed: { Linked: true, Sound: { } sound } } ? sound : null;
-    private bool CanChange => Live is { Editable: true } && !host.State.Saving && !applying;
+    private DeviceCapabilities Can => host.State.Confirmed?.Capabilities ?? new();
+    private bool Idle => Live != null && !host.State.Saving && !applying;
+    private bool CanChange => Idle && Can.Equalizer == Support.Supported;
+    // The connection whose values are on screen. Host.State may already belong to another device.
+    private DeviceTarget? target;
+    private bool ReadOnly => new[] { Can.Equalizer, Can.NoiseReduction, Can.Indicator, Can.Prompts, Can.Gain }.Contains(Support.Restricted);
 
     private readonly bool diagnostics;
     private bool syncingTone;
@@ -68,6 +73,7 @@ public partial class Dashboard : UserControl
         SizeChanged += (_, _) =>
         {
             bool compact = ActualWidth < 790;
+            DeviceLabel.MaxWidth = compact ? 190 : 380;
             Layout.Margin = new Thickness(compact ? 20 : 36, 0, compact ? 20 : 36, 0);
             bool shortWindow = ActualHeight < 520;
             Brand.Height = shortWindow ? 52 : compact ? 64 : 108;
@@ -171,6 +177,8 @@ public partial class Dashboard : UserControl
         Render();
     }
 
+    private ResourceDictionary? words;
+
     private void Paint()
     {
         bool dark = host.Dark, hc = SystemParameters.HighContrast;
@@ -186,7 +194,9 @@ public partial class Dashboard : UserControl
         Set("Paper", through > 0 ? $"#{alpha}F9F9F8" : "#F5F4F0", through > 0 ? $"#{alpha}141516" : "#1B1C1E", SystemColors.WindowBrush);
         Set("Hover", "#11000000", "#19FFFFFF", SystemColors.ControlBrush);
         Set("Panel", "#FCFBF8", "#232527", SystemColors.WindowBrush);
+        Set("Float", "#F2FCFBF8", "#F2232527", SystemColors.WindowBrush);
         Set("Edge", "#35000000", "#40FFFFFF", SystemColors.WindowTextBrush);
+        Set("Line", "#1C000000", "#24FFFFFF", SystemColors.WindowTextBrush);
         Set("Ink", "#212220", "#F2F0EA", SystemColors.WindowTextBrush);
         Set("Muted", "#50514F", "#D0D0CC", SystemColors.WindowTextBrush);
         Set("Accent", "#CB421F", "#FF806B", SystemColors.HighlightBrush);
@@ -207,7 +217,12 @@ public partial class Dashboard : UserControl
             {
                 language = settings.Language;
                 Language = XmlLanguage.GetLanguage(language);
-                foreach (var key in Words.Keys) Resources[key] = T(key);
+                // In one step: every change of Resources makes WPF walk through the whole window.
+                var next = new ResourceDictionary();
+                foreach (var key in Words.Keys) next[key] = T(key);
+                if (words == null) Resources.MergedDictionaries.Add(next);
+                else Resources.MergedDictionaries[Resources.MergedDictionaries.IndexOf(words)] = next;
+                words = next;
                 LanguageBox.ItemsSource = new[] { T("English"), T("Russian"), T("Chinese") };
                 Output.ItemsSource = new[] { new ComboBoxItem { Content = T("GainHigh") },
                     new ComboBoxItem { Content = T("GainMid") }, new ComboBoxItem { Content = T("GainLow"), IsEnabled = false } };
@@ -241,15 +256,23 @@ public partial class Dashboard : UserControl
 
             bool sim = host.IsSimulator;
             var sound = Live;
+            target = host.State.Target;
             bool hasEq = sound?.Eq != null;
-            if (!sim && !hasEq && ProfileTab.IsChecked == true) DeviceTab.IsChecked = true;
+            ShowDevices();
+            ShowDeviceSettings();
+            if (translated) TranslateInspector();
+            bool hasMic = sim || Can.NoiseReduction != Support.Unsupported || (sound?.Microphone ?? host.State.Endpoints?.Microphone) != null;
+            if (!sim && !hasEq && ProfileTab.IsChecked == true || !hasMic && MicTab.IsChecked == true) DeviceTab.IsChecked = true;
+            MicTab.Visibility = Show(hasMic);
+            Editor.Limits = Shown?.Model.Equalizer ?? EqualizerLimits.TenBand;
             DeviceBar.Visibility = Physical.Visibility = Show(!sim);
             Editor.IsEnabled = sim ? CanApply : CanChange && hasEq;
             Editor.Visibility = Show(sim || hasEq);
             Badge.Visibility = Show(sim);
             FitPlot();
             Editor.Sync(sim, translated);
-            if (!sim) Editor.LoadHardware(sound?.Eq, translated);
+            if (!sim) Editor.LoadHardware(sound?.Eq, translated,
+                host.State.Identity is { } unit ? unit.InstanceId + " " + unit.StableKey : null);
             SyncTone();
             DemoProfiles.Visibility = Show(sim);
             JsonProfiles.Visibility = Show(!sim);
@@ -261,14 +284,7 @@ public partial class Dashboard : UserControl
             var state = host.State;
             var reading = state.Confirmed;
             bool current = !state.Stale && state.Status == Connection.Connected && reading?.Linked == true;
-            string message = state switch
-            {
-                { Error: not Fault.None } => T(state.Error.ToString()),
-                { Saving: true } => T("Saving"),
-                { Status: Connection.Connected, Stale: true } => T("Stale"),
-                { Status: Connection.Connected } when !current => T("LinkUnknown"),
-                _ => T(state.Status.ToString())
-            };
+            string message = MessageOf(state);
             Status.Text = message;
             Signal.Fill = SystemParameters.HighContrast ? SystemColors.WindowTextBrush :
                 new SolidColorBrush(current && state.Error == Fault.None ? Color.FromRgb(62, 146, 115) : Color.FromRgb(168, 133, 75));
@@ -325,7 +341,10 @@ public partial class Dashboard : UserControl
         bool sim = host.IsSimulator;
         var state = host.State;
         UnavailablePanel.Visibility = Show(!sim && sound?.Eq == null);
-        UnavailableText.Text = sound != null ? T("EqUnavailable") : message;
+        // After a fault the last capabilities are still there, and a refresh has to stay possible.
+        bool none = sound != null && Can.Equalizer == Support.Unsupported;
+        UnavailableText.Text = sound == null ? message : T(none ? "NoEqualizer" : "EqUnavailable");
+        Retry.Visibility = Show(!none);
         string? help = state.Error switch
         {
             Fault.LinkLost or Fault.LinkUnknown => "LinkHelp",
@@ -336,6 +355,7 @@ public partial class Dashboard : UserControl
             Fault.Wired => "WiredHelp",
             _ => state.Status == Connection.Disconnected ? "PlugIn" : null
         };
+        NotListed.Visibility = Show(state.Identity == null && CanInspect);
         UnavailableHelp.Visibility = Show(help != null);
         UnavailableHelp.Text = help == null ? "" : T(help);
 
@@ -344,22 +364,33 @@ public partial class Dashboard : UserControl
         Indicator.IsChecked = sound?.Led == true;
         Prompts.IsChecked = sound?.Prompts?.Enabled == true;
         Output.SelectedIndex = sound?.Gain is { } gain ? (int)gain : -1;
-        Enc.IsEnabled = CanChange && sound?.Enc != null;
-        Indicator.IsEnabled = CanChange && sound?.Led != null;
-        Prompts.IsEnabled = CanChange && sound?.Prompts != null;
-        Output.IsEnabled = CanChange && sound?.Gain is OutputGain.High or OutputGain.Mid;
+        void Row(Border row, CheckBox box, string label, Support support, object? value)
+        {
+            row.Visibility = Show(support != Support.Unsupported);
+            // An unread switch looks like one that is off.
+            box.Content = T(label) + (sound != null && value == null ? " · " + T("NotReported") : "");
+        }
+        Row(EncRow, Enc, "EncLabel", Can.NoiseReduction, sound?.Enc);
+        Row(IndicatorRow, Indicator, "IndicatorLabel", Can.Indicator, sound?.Led);
+        Row(PromptsRow, Prompts, "PromptsLabel", Can.Prompts, sound?.Prompts);
+        GainRow.Visibility = Show(Can.Gain != Support.Unsupported);
+        NoiseHint.Visibility = Show(Shown?.Model.Kind is null or DeviceKind.Headset);
+        Enc.IsEnabled = Idle && Can.NoiseReduction == Support.Supported;
+        Indicator.IsEnabled = Idle && Can.Indicator == Support.Supported;
+        Prompts.IsEnabled = Idle && Can.Prompts == Support.Supported;
+        Output.IsEnabled = Idle && Can.Gain == Support.Supported;
         ImportEq.IsEnabled = Editor.IsEnabled;
         ExportEq.IsEnabled = sound?.Eq != null;
         SaveCurve.IsEnabled = CanSaveCurve();
         foreach (var row in CurveList.Children.OfType<Border>())
             ((DockPanel)row.Child).Children.OfType<Button>().Last().IsEnabled = Editor.IsEnabled;
 
-        MicInfo.Text = T(sim ? "MicDemo" : sound == null ? "MicOffline" : sound.Enc == null ? "MicUnknown" : "MicHelp");
+        MicInfo.Text = T(sim ? "MicDemo" : sound == null ? "MicOffline" : Can.NoiseReduction == Support.Unsupported ? "MicWindows" : sound.Enc == null ? "MicUnknown" : "MicHelp");
         Firmware.Text = sound == null ? "" : T("FirmwareLabel") + " " + (sound.Firmware ?? "—") +
-            (sound.Editable ? "" : " · " + T("ReadOnlyFirmware"));
+            (ReadOnly ? " · " + T("ReadOnlyFirmware") : "");
         Firmware.Visibility = Show(sound != null);
-        ShowLevel(Playback, "PlaybackLevel", (sound ?? endpoints)?.Playback);
-        ShowLevel(MicLevel, "MicrophoneLevel", (sound ?? endpoints)?.Microphone);
+        ShowLevel(Playback, "PlaybackLevel", sound?.Playback ?? endpoints?.Playback);
+        ShowLevel(MicLevel, "MicrophoneLevel", sound?.Microphone ?? endpoints?.Microphone);
     }
 
     private void ShowLevel(TextBlock block, string label, AudioLevel? level)
@@ -433,6 +464,7 @@ public partial class Dashboard : UserControl
             page.Visibility = Show(sender == tab);
             if (sender == tab) Motion.Run(page, OpacityProperty);
         }
+        LeaveInspector();
         if (sender == ProfileTab) Preset.Value = Level.Value;
         Scroller.ScrollToHome();
     }
@@ -495,31 +527,34 @@ public partial class Dashboard : UserControl
         }
     }
 
-    private async Task SubmitAsync(Func<Sound, Change> create)
+    private Task SubmitAsync(Func<Sound, Change> create) => SubmitAsync(create, target);
+
+    private async Task SubmitAsync(Func<Sound, Change> create, DeviceTarget? target)
     {
-        if (!CanChange || Live is not { } sound)
+        if (!Idle || Live is not { } sound || create(sound) with { Target = target } is not { } change ||
+            change.In(Can) != Support.Supported)
         {
             Render();
             return;
         }
         applying = true;
         Render();
-        bool interrupted = false;
+        string? interrupted = null;
         try
         {
             await RunAsync(async () =>
             {
-                var change = create(sound);
                 try { await host.SubmitAsync(change); }
                 catch (DeviceException e) when (e.Fault == Fault.Changed && change is SetCurve wanted)
                 {
                     // Show the curve found in the headset first, then offer the wanted one as a draft.
                     Render();
-                    Editor.Stage(wanted.Value);
+                    if (change.Target?.InstanceId == this.target?.InstanceId) Editor.Stage(wanted.Value);
                 }
-                catch (DeviceException e) when (e.Fault is Fault.Restored or Fault.Uncertain) { interrupted = true; }
+                catch (DeviceException e) when (e.Fault is Fault.Restored or Fault.Uncertain) { interrupted = "Interrupted"; }
+                catch (OperationCanceledException) { interrupted = "NotSent"; }
             });
-            if (interrupted) failure = "Interrupted";
+            failure ??= interrupted;
         }
         finally
         {
@@ -542,12 +577,14 @@ public partial class Dashboard : UserControl
         if (updating || Output.SelectedIndex < 0) return;
         var next = (OutputGain)Output.SelectedIndex;
         if (next == Live?.Gain) return;
+        // The question lets other events through, so the answer counts only for the device it was asked about.
+        var asked = target;
         if (next == OutputGain.High && !Confirm(T("GainLabel"), T("ConfirmGain")))
         {
             Render();
             return;
         }
-        await SubmitAsync(sound => new SetGain(sound, next));
+        await SubmitAsync(sound => new SetGain(sound, next), asked);
     }
 
     private async void ProfileFile(object sender, RoutedEventArgs e)

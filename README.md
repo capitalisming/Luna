@@ -13,7 +13,7 @@ An offline, ten-band parametric equalizer for the MOONDROP GM01 Pro (GM-01 Pro) 
 
 Free · Windows 11 · no administrator rights
 
-[Luna](https://lunaeq.app/) · [Setup and EQ guide](https://lunaeq.app/guide/) · [Русский](README.ru.md)
+[Luna](https://lunaeq.app/) · [Setup and EQ guide](https://lunaeq.app/guide/) · [Devices](https://lunaeq.app/devices/) · [Русский](README.ru.md)
 
 <br>
 
@@ -26,7 +26,8 @@ Free · Windows 11 · no administrator rights
 
 ## Hear the difference, keep it everywhere
 
-Luna writes the equalizer into the headset itself. Every game and every app sounds the way you chose,
+MOONDROP Hub does this on a web page. Luna does it in a native Windows window, offline,
+and writes the equalizer into the headset itself. Every game and every app sounds the way you chose,
 even after you close Luna.
 
 <div align="center">
@@ -54,9 +55,13 @@ Light and dark. English, Russian and Chinese.
 | **GM01 Pro with the USB receiver**, firmware 1.5.3 | Yes, everything works |
 | GM01 Pro with the USB receiver, other firmware | Shows the settings, does not change them |
 | GM01 Pro over USB cable or Bluetooth | No, plug in the receiver |
-| Other MOONDROP headphones | Not yet. [Tell us about yours](CONTRIBUTING.md) |
+| GM01 Pro with a receiver that Windows shows differently | Not yet, see below |
+| Other MOONDROP devices | Not yet. [See what has been studied](https://lunaeq.app/devices/) |
 
-So far Luna has been tried on one headset.
+So far Luna has been tried on one headset. Other owners report a second kind of GM01 Pro receiver, with the same name and USB ID
+but another set of interfaces. Luna does not work with it yet.
+
+You can help without writing code: [suggest a device, confirm a firmware or report a problem](docs/COMMUNITY_TESTING.md).
 
 ## Install
 
@@ -78,7 +83,7 @@ Update by running a newer LunaSetup.exe, your profiles stay. Remove Luna in Wind
 
 <br>
 
-[Releases](https://github.com/capitalisming/Luna/releases) also have `Luna-0.3.0-win-x64.zip`, which needs no installation. Extract the whole folder and run
+[Releases](https://github.com/capitalisming/Luna/releases) also have `Luna-0.4.0-win-x64.zip`, which needs no installation. Extract the whole folder and run
 `Luna.exe`. To remove it, turn off "Start with Windows", exit Luna from the tray and delete the folder.
 
 Each file has a published SHA-256 next to it. Compare it with yours:
@@ -113,7 +118,7 @@ What was and was not tried on a real headset is listed in [hardware safety](docs
 
 <br>
 
-- One headset and one firmware version have been tried so far.
+- One headset, one receiver and one firmware version have been tried so far. Several devices at once were tried only in the simulator.
 - Presets are starting points, not measurements. [Provenance](docs/PROVENANCE.md) explains each one.
 - Firmware updates, prompt volume and low output gain still need [MOONDROP Hub](docs/HUB_COMPARISON.md).
 - [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) files open and save. Luna lists every line that does not fit the headset.

@@ -42,7 +42,8 @@ internal static class UnsupportedDeviceChecks
         var reading = await session.ReadAsync(default);
         var sound = reading.Sound;
         Require(reading is { Linked: true, BatteryPercent: 83 } && sound is { Eq: not null, Enc: false, Led: true,
-            Prompts: not null, Gain: OutputGain.High, Editable: false }, "not readable or editable");
+            Prompts: not null, Gain: OutputGain.High } && reading.Capabilities is { Equalizer: Support.Restricted, NoiseReduction: Support.Restricted,
+            Indicator: Support.Restricted, Prompts: Support.Restricted, Gain: Support.Restricted }, "not readable or editable");
         Require(sound!.Firmware == (wellFormed ? firmware : null), $"shown as '{sound.Firmware}'");
         await RefusesAllAsync(session, sound);
         Require(port.Device.Writes == 0, $"{port.Device.Writes} writes");

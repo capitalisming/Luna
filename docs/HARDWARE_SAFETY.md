@@ -69,6 +69,14 @@ after readback, and the owner reported that each one moved. A separate read befo
 indicator, prompts, gain, EQ and preamp. Neither the effect of ENC on a recording nor the level difference between the
 gains was measured.
 
+Trial of 0.4.0 on 2027-01-02, same unit, firmware 1.5.3, with the owner's consent. A test program used the same DeviceManager and
+session as the app. It read everything in 2.7 s, set the 31 Hz band from 0 to -0.5 dB in 2.4 s and restored the flat curve in 2.4 s,
+both confirmed by readback. A new connection then read every setting as before. The packaged window connected three times and came back
+after a simulated sleep message, reading only. Not tried: two receivers, unplugging during use, real sleep, and the other settings.
+
+The same trial was repeated that evening after the handling of cancelled changes and replaced units was corrected: the change took
+2.3 s, the way back 2.1 s, and a new connection read every setting as before. The packaged window connected three times out of three.
+
 Interrupted write of 0.3.0 on 2027-01-01, same unit, with the owner's consent, tried once. The receiver was removed right
 after Games was chosen. Luna reported an unknown result 42 ms after Windows lost the receiver. It kept that message and
 repeated nothing while the receiver was back for 22 s and removed again. After Refresh the headset held the complete
@@ -116,7 +124,7 @@ model IDs only. Redact raw PnP output, serials, device paths and identifiers fro
    bootloader entry, raw packet consoles and unknown registers outside this application.
 
 This inventory check does not exercise unplugging, radio loss or sleep. One session covered them once, see the
-read-only trial above. Two receivers at the same time have not been tried. See [device coverage](DEVICES.md).
+read-only trial above. Two receivers at the same time have only been simulated. Each operation opens the receiver it was made for by its USB interface and never falls back to another one. See [device coverage](DEVICES.md).
 
 ## Shared HID access and experiments · 2026-12-31
 
@@ -137,7 +145,7 @@ The same --access executable examined the same MI_03 Col03 collection on Windows
 
 ### Operational boundary
 
-One authorized operator, one receiver, Hub and other configuration tools closed. Shared read/write access is necessary because even a query uses an output report. Check a unique matching layout, container and USB parent, then revalidate the opened handle. A process gate and Windows session semaphore serialize Luna clients. They cannot exclude independent third-party clients. Flush pending input on this handle before the operation. Check report ID, operation, command, length, index and value ranges. No transaction nonce is known. A delayed identical reply cannot be excluded completely. Abort malformed or unrelated replies without resending. Each query has a two-second deadline and the operation has twelve seconds. Synchronous OS calls may outlast cancellation. Dispose the stream and handle on every exit. The desktop polls link and battery as described above.
+One authorized operator, one receiver, Hub and other configuration tools closed. Shared read/write access is necessary because even a query uses an output report. Check a unique matching layout, container and USB parent, then revalidate the opened handle. A Windows session semaphore per receiver serializes Luna clients, also inside one process. A lone receiver also takes the name used by 0.3.0. They cannot exclude independent third-party clients. Flush pending input on this handle before the operation. Check report ID, operation, command, length, index and value ranges. No transaction nonce is known. A delayed identical reply cannot be excluded completely. Abort malformed or unrelated replies without resending. Each query has a two-second deadline and the operation has twelve seconds. Synchronous OS calls may outlast cancellation. Dispose the stream and handle on every exit. The desktop polls link and battery as described above.
 
 Run the hardware test DLL in standard desktop PowerShell. Do not use admin rights. Only --offline belongs in automated testing. The following are separate operator actions.
 

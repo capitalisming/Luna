@@ -21,7 +21,7 @@ internal static class QuickPresetChecks
 
     private static DeviceState Connected(Sound sound) => new(Connection.Connected,
         new(0x35D8, 0x0133, "Test", "Test", "test", "test", Transport.UsbHid, 4),
-        new(true, new(Support.Supported), 83, Sound: sound), Stale: false);
+        new(true, Ui.Can(sound), 83, Sound: sound), Stale: false);
 
     internal static void Run(Window window, Action<bool, string> check)
     {

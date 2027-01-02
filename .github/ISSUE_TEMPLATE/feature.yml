@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest a change to Luna itself
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For another headset, receiver or firmware, use the device form. Luna stays offline: no accounts, telemetry or firmware updates. You can write in English, Russian or Chinese.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the situation and what gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: input
+    id: version
+    attributes:
+      label: Luna version
+      placeholder: 0.4.0

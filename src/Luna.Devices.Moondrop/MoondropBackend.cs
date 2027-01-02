@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Luna.Core;
 
 namespace Luna.Devices.Moondrop;
@@ -10,20 +13,36 @@ public sealed class MoondropBackend : IDeviceBackend
     private MoondropBackend(bool enabled) => telemetry = enabled;
     public static MoondropBackend WithReadOnlyTelemetry() => new(true);
 
-    private const string ModelId = "moondrop.gm01-pro";
+    private const string Prefix = "usb-";
+
+    /// <summary>The USB interface of this receiver among the present ones. Windows may reuse the number later.</summary>
+    internal static uint Node(DeviceIdentity device) => device.InstanceId.StartsWith(Prefix, StringComparison.Ordinal) &&
+        uint.TryParse(device.InstanceId.AsSpan(Prefix.Length), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint node)
+        ? node : throw new DeviceException(Fault.Invalid);
+
+    // Windows makes the container up itself when a device has no serial number, per USB port.
+    internal static string Key(string model, Guid container) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{model}/{container:N}")), 0, 16);
 
     public Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token) =>
         Task.Run<IReadOnlyList<DeviceIdentity>>(() =>
         {
             if (!OperatingSystem.IsWindows()) throw new DeviceException(Fault.Unsupported);
-            return Receivers(HidInventory.Scan(token))
-                .Select(item => new DeviceIdentity(0x35D8, 0x0133, "MOONDROP", "GM01 Pro",
-                    ModelId, $"usb-{item.Key:X}", Transport.UsbHid, item.Value))
-                .ToArray();
+            return Identify(HidInventory.Scan(token), HidInventory.FindContainer);
         }, token);
 
+    /// <summary>A receiver without a container was unplugged after the scan. It must not hide the others.</summary>
+    internal static DeviceIdentity[] Identify(IEnumerable<KeyValuePair<uint, int>> found, Func<uint, Guid?> container) =>
+        [.. Receivers(found).Select(item => (item.Key, item.Value, Container: container(item.Key))).Where(r => r.Container != null)
+            .Select(r => new DeviceIdentity(0x35D8, 0x0133, MoondropDevices.Gm01.Manufacturer, MoondropDevices.Gm01.Name,
+                MoondropDevices.Gm01.Id, $"{Prefix}{r.Key:X}", Transport.UsbHid, r.Value)
+                { StableKey = Key(MoondropDevices.Gm01.Id, r.Container!.Value) })];
+
     internal static Task<bool> CabledAsync(CancellationToken token) =>
-        Task.Run(() => OperatingSystem.IsWindows() && HidInventory.Scan(token).Any(p => p.Value == 1), token);
+        Task.Run(() => OperatingSystem.IsWindows() && Cabled(HidInventory.Scan(token)), token);
+
+    /// <summary>With several receivers nothing tells whose headset is on the cable, so the cable explains nothing.</summary>
+    internal static bool Cabled(IReadOnlyDictionary<uint, int> found) => found.Values.Any(n => n == 1) && found.Values.Count(n => n > 1) <= 1;
 
     /// <summary>A headset charging from this PC is a second device with one collection. The receiver controls it.</summary>
     internal static IEnumerable<KeyValuePair<uint, int>> Receivers(IEnumerable<KeyValuePair<uint, int>> found)
@@ -37,9 +56,9 @@ public sealed class MoondropBackend : IDeviceBackend
         token.ThrowIfCancellationRequested();
         if (device is not
             {
-                VendorId: 0x35D8, ProductId: 0x0133, ModelId: ModelId,
+                VendorId: 0x35D8, ProductId: 0x0133,
                 Transport: Transport.UsbHid, CollectionCount: > 0
-            })
+            } || device.ModelId != MoondropDevices.Gm01.Id)
             throw new DeviceException(Fault.Invalid);
 
         // A logical session only. The first read checks for removal since discovery.

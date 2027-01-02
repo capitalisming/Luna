@@ -31,7 +31,7 @@ internal static class PreampChecks
 
     private static DeviceState Connected(Curve curve) => new(Connection.Connected,
         new(0x35D8, 0x0133, "Test", "Test", "test", "test", Transport.UsbHid, 4),
-        new(true, new(Support.Supported), 83, Sound: new("1.5.3", curve, false, true, new(true, 100, 0), OutputGain.High,
+        new(true, Ui.Writable, 83, Sound: new("1.5.3", curve, false, true, new(true, 100, 0), OutputGain.High,
             new AudioLevel(0.5f, false), new AudioLevel(0.25f, false))), Stale: false);
 
     private static bool Same(Curve a, Curve b) => Math.Abs(a.Preamp - b.Preamp) < 1d / 256 && a.Bands.SequenceEqual(b.Bands);

@@ -17,6 +17,9 @@ jobs:
       - run: dotnet run --project tests/Luna.Tests -c Release --no-build
       - run: dotnet run --project tests/Luna.Tests -c Release --no-build -- --desktop-boundary src/Luna.App/bin/Release/net11.0-windows/Luna.dll
       - run: dotnet run --project tests/Luna.HardwareTests -c Release --no-build -- --offline
+      - run: dotnet run --project tests/Luna.InspectionTests -c Release --no-build
+      - run: dotnet run --project tests/Luna.AudioTests -c Release --no-build
+      - run: dotnet run --project tests/Luna.VirtualTests -c Release --no-build
       - run: dotnet run --project tests/Luna.UITests -c Release --no-build
       - name: Install Inno Setup
         shell: pwsh
@@ -28,5 +31,11 @@ jobs:
           if ($setup.ExitCode) { throw "Inno Setup: $($setup.ExitCode)" }
       - run: ./tools/Publish.ps1
         shell: pwsh
-      - run: ./tools/Test-Setup.ps1
+      - name: Get the released 0.3.0
+        shell: pwsh
+        run: |
+          $file = "$env:RUNNER_TEMP/LunaSetup-0.3.0.exe"
+          Invoke-WebRequest https://github.com/capitalisming/Luna/releases/download/v0.3.0/LunaSetup.exe -OutFile $file
+          if ((Get-FileHash $file).Hash -ne '28c28ef5ab9a1faab85396208874ec47d03de758d27d497e57fe4dd91adc4797') { throw 'unexpected installer' }
+      - run: ./tools/Test-Setup.ps1 -Previous "$env:RUNNER_TEMP/LunaSetup-0.3.0.exe"
         shell: powershell

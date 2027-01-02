@@ -94,8 +94,9 @@ internal static partial class HidInventory
     }
 
     /// <summary>The Windows device that owns the audio endpoints: the receiver, or the headset on a cable.</summary>
-    internal static Guid Container(CancellationToken token)
+    internal static Guid Container(CancellationToken token, uint? receiver = null)
     {
+        if (receiver is { } node) return ContainerOf(node);
         var all = Inspect(token);
         var kept = MoondropBackend.Receivers(all.CountBy(c => c.Parent)).ToArray();
         return kept.Length == 1 ? all.First(c => c.Parent == kept[0].Key).Container : throw new DeviceException(Fault.Multiple);
@@ -103,11 +104,7 @@ internal static partial class HidInventory
 
     private static CollectionInfo Describe(InfoSet set, ref DeviceInfo info, in Guid hid, uint parent)
     {
-        var key = new PropertyKey(new Guid("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), 2);
-        var guid = new byte[16];
-        uint size = 16;
-        CheckResult(CM_Get_DevNode_PropertyW(info.Instance, in key, out var type, guid, ref size, 0));
-        if (size != 16 || type != 13 || new Guid(guid) == Guid.Empty) throw new DeviceException(Fault.Invalid);
+        var container = ContainerOf(info.Instance);
         var iface = new DeviceInfo { Size = (uint)Marshal.SizeOf<DeviceInfo>() };
         if (!SetupDiEnumDeviceInterfaces(set, ref info, in hid, 0, ref iface)) throw LastError(Marshal.GetLastPInvokeError());
         var detail = new byte[8192];
@@ -120,10 +117,10 @@ internal static partial class HidInventory
         if (handle.IsInvalid)
         {
             var error = Marshal.GetLastPInvokeError();
-            if (error == 5) return new(path, new Guid(guid), RawInventory.Lookup(path), parent);
+            if (error == 5) return new(path, container, RawInventory.Lookup(path), parent);
             throw LastError(error);
         }
-        return new(path, new Guid(guid), Layout.Inspect(handle), parent);
+        return new(path, container, Layout.Inspect(handle), parent);
     }
 
     [DllImport("setupapi.dll", SetLastError = true)]

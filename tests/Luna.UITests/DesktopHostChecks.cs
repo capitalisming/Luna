@@ -22,7 +22,7 @@ internal static class DesktopHostChecks
         public bool Gone;
         public int Opens, Reads, Checks, Submits;
 
-        private Reading Snapshot() => new(true, new(Support.Supported), 83, Sound: Current);
+        private Reading Snapshot() => new(true, Ui.Can(Current), 83, Sound: Current);
         public Task<IReadOnlyList<DeviceIdentity>> DiscoverAsync(CancellationToken token) =>
             Task.FromResult<IReadOnlyList<DeviceIdentity>>(Gone ? [] :
                 [new(1, 1, "test", "test", "model", "host", Transport.UsbHid, 4)]);
@@ -115,7 +115,7 @@ internal static class DesktopHostChecks
             var shown = host.State.Confirmed!.Sound!;
             var held = await HoldCheckAsync(host, headset);
             var again = Task.WhenAll(host.DevicesChangedAsync(), host.DevicesChangedAsync());
-            var submit = Outcome(host.SubmitAsync(new SetLed(shown, false)));
+            var submit = Outcome(host.SendAsync(new SetLed(shown, false)));
             await Task.Delay(50);
             check(!submit.IsCompleted && headset.Submits == 0, "submit waits for a check despite repeated device changes");
             headset.CheckGate!.SetResult();
@@ -130,7 +130,7 @@ internal static class DesktopHostChecks
             await host.RefreshAsync();
             var shown = host.State.Confirmed!.Sound!;
             var held = await HoldCheckAsync(host, headset);
-            var submit = Outcome(host.SubmitAsync(new SetEnc(shown, true)));
+            var submit = Outcome(host.SendAsync(new SetEnc(shown, true)));
             var fresh = headset.Current = shown with { Playback = new(0.8f, false) };
             headset.CheckGate!.SetResult();
             var outcome = await submit;
@@ -144,7 +144,7 @@ internal static class DesktopHostChecks
         {
             var shown = host.State.Confirmed!.Sound!;
             var held = await HoldCheckAsync(host, headset);
-            var submit = Outcome(host.SubmitAsync(new SetEnc(shown, true)));
+            var submit = Outcome(host.SendAsync(new SetEnc(shown, true)));
             headset.Current = shown with { Enc = true };
             headset.CheckGate!.SetResult();
             var outcome = await submit;
@@ -163,7 +163,7 @@ internal static class DesktopHostChecks
             Scenario(async (host, headset) =>
             {
                 headset.SubmitFault = fault;
-                await Outcome(host.SubmitAsync(new SetLed(host.State.Confirmed!.Sound!, false)));
+                await Outcome(host.SendAsync(new SetLed(host.State.Confirmed!.Sound!, false)));
                 await host.DevicesChangedAsync();
                 await Task.Delay(50);
                 check(host.State.Error == fault && headset.Opens == 1 && headset.Reads == 1,
@@ -192,7 +192,7 @@ internal static class DesktopHostChecks
     private static async Task<(Task Submit, Task Others)> HoldSubmitAsync(DesktopHost host, Headset headset)
     {
         headset.SubmitGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var submit = host.SubmitAsync(new SetLed(host.State.Confirmed!.Sound!, false));
+        var submit = host.SendAsync(new SetLed(host.State.Confirmed!.Sound!, false));
         await headset.Submitted.Task;
         var others = Task.WhenAll(host.DevicesChangedAsync(), host.RefreshAsync());
         await Task.Delay(50);
@@ -211,7 +211,7 @@ internal static class DesktopHostChecks
             {
                 var store = new LocalStore(directory.FullName);
                 var headset = new Headset();
-                var host = new DesktopHost(window, store, await store.LoadAsync("en"), new LocalLog(directory.FullName), headset);
+                var host = new DesktopHost(window, store, await store.LoadAsync("en"), new LocalLog(directory.FullName), Ui.Registry(headset));
                 try
                 {
                     await host.RefreshAsync();

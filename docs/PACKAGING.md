@@ -24,7 +24,7 @@ if chosen, one on the desktop. The language follows Windows. Never change its `A
 - Uninstalling removes the autostart entry only if it belongs to the installed copy. Settings in `%LOCALAPPDATA%\Luna` stay.
 - The name `LunaSetup.exe` has no version, so that the link to the latest release never changes.
 
-`tools/Test-Setup.ps1` installs, updates and removes Luna for real and runs in CI. On a PC with Luna it refuses to start.
+`tools/Test-Setup.ps1` installs, updates and removes Luna for real and runs in CI. With `-Previous` it also updates from the setup of an older release, in CI the published 0.3.0. On a PC with Luna it refuses to start.
 To look at the window without installing anything, pass `/DPreview /DVersion=0.0.0` to ISCC, and `/DDpi=192` for another scale.
 
 ## License

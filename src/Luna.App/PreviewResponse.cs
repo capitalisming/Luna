@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using Luna.App.Presentation;
 using Luna.Devices.Moondrop;
-using Luna.Devices.Moondrop.Audio;
+using Luna.Audio;
 
 namespace Luna.App;
 

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using Luna.Core;
+using Luna.Devices.Inspection;
 using Luna.Devices.Moondrop;
 using Luna.Simulator;
 using Microsoft.Win32;
@@ -19,40 +20,77 @@ internal sealed class DesktopHost : IDashboardHost
     private readonly LocalLog log;
     private readonly SimulatedDevice? simulator;
     private readonly Window window;
-    private readonly DeviceController controller;
+    private readonly DeviceManager manager;
+    private readonly DeviceRegistry registry;
     private readonly DispatcherTimer monitor = new(DispatcherPriority.Background);
     private int retries, early;
-    private bool writing, failedWrite;
-    private Task checking = Task.CompletedTask;
     private DeviceState? lastLogged;
-    private Curve? shown;
-    private long verified;
+    private readonly Dictionary<string, Seat> seats = [];
+    private readonly Seat nobody = new();
+
+    /// <summary>What the host remembers about one device. Work that awaits keeps its seat, also if the user picks another device.</summary>
+    private sealed class Seat
+    {
+        public ManagedDevice? Device;
+        public bool Writing, CurveChanged;
+        public Task Checking = Task.CompletedTask;
+        public Curve? Shown;
+        public long Verified;
+        public DeviceState State => Device?.State ?? new();
+        // Sleep or a search can replace the state of a device that is not active.
+        private DeviceState? failure;
+        public bool FailedWrite
+        {
+            get => failure != null && ReferenceEquals(failure, State);
+            set => failure = value ? State : null;
+        }
+        public bool Fresh => Verified != 0 && Environment.TickCount64 - Verified <= 5000;
+    }
+
+    private Seat Current
+    {
+        get
+        {
+            if (manager.Active is not { } device) return nobody;
+            if (!seats.TryGetValue(device.InstanceId, out var seat)) seats[device.InstanceId] = seat = new();
+            // The same receiver can come back as a new object.
+            if (!seat.Writing && seat.Device != device)
+            {
+                // Another unit in the same port starts anew. Its curve says nothing about other programs.
+                if (seat.Device is { } old && old.Identity.StableKey != device.Identity.StableKey) seats[device.InstanceId] = seat = new();
+                seat.Device = device;
+            }
+            return seat;
+        }
+    }
+
     private LocalData data;
     private bool closing, suspended;
     public event Action? Changed;
     public event Action? StatusChanged;
     public bool StorageError { get; private set; }
-    public bool CurveChanged { get; private set; }
+    public bool CurveChanged => Current.CurveChanged;
     public Preferences Settings => data.Settings;
     public Placement? Placement => data.Window;
-    public DeviceState State => controller.State;
+    public DeviceState State => manager.State;
     public bool IsSimulator => simulator != null;
     public bool Dark { get; private set; }
     public Scenario Scenario => simulator?.Scenario ?? Scenario.Normal;
     public IReadOnlyList<Profile> Profiles => IsSimulator
         ? data.Profiles.Where(p => p.ModelId == SimulatedDevice.Identity.ModelId).ToArray() : [];
 
-    public DesktopHost(Window window, LocalStore store, LoadResult result, LocalLog log, IDeviceBackend backend)
+    public DesktopHost(Window window, LocalStore store, LoadResult result, LocalLog log, DeviceRegistry registry)
     {
         this.window = window;
         this.store = store;
         this.log = log;
         data = result.Data;
         StorageError = result.Recovered;
-        simulator = backend as SimulatedDevice;
-        controller = new DeviceController(backend);
-        controller.Changed += OnState;
-        controller.Unexpected += OnUnexpected;
+        this.registry = registry;
+        simulator = registry.Adapters.Select(a => a.Backend).OfType<SimulatedDevice>().FirstOrDefault();
+        manager = new DeviceManager(registry) { Preferred = data.ActiveDevice };
+        manager.Changed += OnState;
+        manager.Unexpected += OnUnexpected;
         monitor.Tick += MonitorTick;
         UpdateAppearance();
     }
@@ -60,68 +98,71 @@ internal sealed class DesktopHost : IDashboardHost
     private async void MonitorTick(object? sender, EventArgs e)
     {
         monitor.Stop();
-        if (IsSimulator || closing || suspended || writing) return;
-        if (State.Status == Connection.Connected) { early++; await CheckAsync(); }
+        var seat = Current;
+        if (IsSimulator || closing || suspended || seat.Writing) return;
+        if (State.Status == Connection.Connected) { early++; await CheckAsync(seat); }
         else { retries++; await ScanAsync(); }
     }
 
     // The controller ignores a second check. Keep the task that a submit has to wait for.
-    private Task CheckAsync() => checking = checking.IsCompleted ? controller.CheckAsync() : checking;
-
-    private bool Fresh => verified != 0 && Environment.TickCount64 - verified <= 5000;
+    private static Task CheckAsync(Seat seat) => seat.Checking = seat.Checking.IsCompleted
+        ? seat.Device?.CheckAsync() ?? Task.CompletedTask : seat.Checking;
 
     /// <summary>Other programs can change the EQ at any time. The headset cannot lock it, so read it right before use.</summary>
     public async Task VerifyCurveAsync()
     {
-        if (IsSimulator || closing || suspended || writing) return;
+        var seat = Current;
+        if (IsSimulator || closing || suspended || seat.Writing) return;
         monitor.Stop();
-        await IdleAsync();
-        if (!Fresh && State.Confirmed?.Sound?.Eq != null) await (checking = ReadCurveAsync());
+        await IdleAsync(seat);
+        if (!seat.Fresh && seat.State.Confirmed?.Sound?.Eq != null) await (seat.Checking = ReadCurveAsync(seat));
         Notify();
         Schedule();
     }
 
     // Whoever waited for the same check may have started the next one.
-    private async Task IdleAsync()
+    private static async Task IdleAsync(Seat seat)
     {
-        while (!checking.IsCompleted) await checking;
+        while (!seat.Checking.IsCompleted) await seat.Checking;
     }
 
-    private async Task ReadCurveAsync()
+    private static async Task ReadCurveAsync(Seat seat)
     {
-        await controller.CheckAsync(true);
+        if (seat.Device is not { } device) return;
+        await device.CheckAsync(true);
         // Only another program can set a curve that Luna cannot show.
-        if (shown != null && State is { Status: Connection.Connected, Confirmed.Sound: { Eq: null } }) CurveChanged = true;
-        Track();
+        if (seat.Shown != null && seat.State is { Status: Connection.Connected, Confirmed.Sound: { Eq: null } }) seat.CurveChanged = true;
+        Track(seat);
     }
 
     // Compares the EQ with the curve the user saw last.
-    private void Compare()
+    private static void Compare(Seat seat)
     {
-        if (State is not { Status: Connection.Connected, Confirmed.Sound.Eq: { } curve }) return;
-        if (shown != null && curve != shown) CurveChanged = true;
-        shown = curve;
+        if (seat.State is not { Status: Connection.Connected, Confirmed.Sound.Eq: { } curve }) return;
+        if (seat.Shown != null && curve != seat.Shown) seat.CurveChanged = true;
+        seat.Shown = curve;
     }
 
     // Call after the EQ itself was read or written.
-    private void Track()
+    private static void Track(Seat seat)
     {
-        Compare();
-        verified = State is { Status: Connection.Connected, Confirmed.Sound.Eq: not null } ? Environment.TickCount64 : 0;
+        Compare(seat);
+        seat.Verified = seat.State is { Status: Connection.Connected, Confirmed.Sound.Eq: not null } ? Environment.TickCount64 : 0;
     }
 
-    private void Forget()
+    private static void Forget(Seat seat)
     {
-        shown = null;
-        verified = 0;
-        CurveChanged = false;
+        seat.Shown = null;
+        seat.Verified = 0;
+        seat.CurveChanged = false;
     }
 
     private void Schedule()
     {
         monitor.Stop();
+        var seat = Current;
         if (State.Status != Connection.Connected) early = 0;
-        if (IsSimulator || closing || suspended || writing) return;
+        if (IsSimulator || closing || suspended || seat.Writing) return;
         if (State.Status == Connection.Connected)
         {
             retries = 0;
@@ -129,7 +170,7 @@ internal sealed class DesktopHost : IDashboardHost
                 or { Prompts: null } or { Gain: null };
             monitor.Interval = TimeSpan.FromSeconds(missing && early < 3 ? 2 : window.IsVisible ? 8 : 25);
         }
-        else if (State.Error is Fault.LinkLost or Fault.Busy or Fault.Timeout or Fault.Read or Fault.Removed || (State.Error == Fault.Wired && State.Identity?.CollectionCount > 1) || (State.Error == Fault.Invalid && !failedWrite) ||
+        else if (State.Error is Fault.LinkLost or Fault.Busy or Fault.Timeout or Fault.Read or Fault.Removed || (State.Error == Fault.Wired && State.Identity?.CollectionCount > 1) || (State.Error == Fault.Invalid && !seat.FailedWrite) ||
             (State.Status == Connection.Disconnected && retries < 3))
             monitor.Interval = TimeSpan.FromSeconds(retries < 4 ? 3 : 15);
         else return;
@@ -137,54 +178,70 @@ internal sealed class DesktopHost : IDashboardHost
     }
 
     /// <summary>Any USB device can raise this. A check detects removal without dropping a live session.</summary>
-    public Task DevicesChangedAsync()
+    public async Task DevicesChangedAsync()
     {
+        if (IsSimulator || closing || suspended) return;
+        var seat = Current;
         // A write verifies the receiver itself. Interrupting it would hide its result.
-        if (IsSimulator || closing || suspended || writing) return Task.CompletedTask;
         // The user has to see how a failed change ended. Only an explicit refresh clears it.
-        if (failedWrite) return Task.CompletedTask;
-        if (State.Status != Connection.Connected) return RescanAsync();
-        monitor.Stop();
-        return CheckAsync();
+        if (!seat.Writing && !seat.FailedWrite)
+        {
+            if (State.Status != Connection.Connected)
+            {
+                await RescanAsync();
+                return;
+            }
+            monitor.Stop();
+            await CheckAsync(seat);
+            // A lost receiver stays visible as such until the next search.
+            if (closing || suspended || seat.State.Status != Connection.Connected) return;
+        }
+        // Other devices may have come or gone. The active one is left alone.
+        await manager.RefreshAsync(false);
     }
 
     public async Task SubmitAsync(Change change)
     {
-        if (IsSimulator || writing || suspended || closing)
+        var seat = Current;
+        if (IsSimulator || seat.Writing || suspended || closing || seat.Device is not { } device)
             throw new DeviceException(Fault.Busy);
+        // Another device can hold the same settings, so equal values do not show which one was meant.
+        if (change.Target?.InstanceId != device.InstanceId)
+            throw new DeviceException(Fault.Invalid);
         monitor.Stop();
-        writing = true;
+        seat.Writing = true;
         bool sent = false;
         var ended = Fault.None;
         try
         {
             // A link check in progress would reject the change as busy.
-            await IdleAsync();
-            if (change is SetCurve && !Fresh) await (checking = ReadCurveAsync());
-            if (change is SetCurve && State.Confirmed?.Sound is { } found && found.Eq != change.Expected.Eq)
+            await IdleAsync(seat);
+            if (change is SetCurve && !seat.Fresh) await (seat.Checking = ReadCurveAsync(seat));
+            if (change is SetCurve && seat.State.Confirmed?.Sound is { } found && found.Eq != change.Expected.Eq)
                 throw new DeviceException(Fault.Changed);
             // The check may have published newer readings, such as the Windows volume.
-            if (State.Confirmed?.Sound is { } now && SameSetting(change, now)) change = change with { Expected = now };
-            sent = State.Status == Connection.Connected;
-            await controller.SubmitAsync(change);
-            ended = State.Error;
+            if (seat.State.Confirmed?.Sound is { } now && SameSetting(change, now)) change = change with { Expected = now };
+            sent = seat.State.Status == Connection.Connected;
+            await device.SubmitAsync(change);
+            ended = seat.State.Error;
         }
         catch (DeviceException e) { ended = e.Fault; throw; }
+        catch (OperationCanceledException) { sent = false; throw; }
         finally
         {
-            writing = false;
+            seat.Writing = false;
             // Luna may have written this curve, completely or not. Do not blame another program for it.
             // Any other fault means that nothing was sent, so a change found later is not Luna's.
             if (sent && change is SetCurve && ended is (Fault.None or Fault.Restored or Fault.Uncertain or Fault.Removed))
             {
-                Forget();
-                Track();
+                Forget(seat);
+                Track(seat);
             }
-            failedWrite = State.Error is Fault.Uncertain or Fault.Restored or Fault.Invalid;
+            seat.FailedWrite = seat.State.Error is Fault.Uncertain or Fault.Restored or Fault.Invalid;
             Notify();
             Schedule();
             // Sleep cancels a write. Resume may have arrived while it was still finishing.
-            if (!suspended && State.Status == Connection.Suspended) _ = RescanAsync();
+            if (!suspended && seat.State.Status == Connection.Suspended) _ = RescanAsync();
         }
     }
 
@@ -232,9 +289,13 @@ internal sealed class DesktopHost : IDashboardHost
         return SoundProfiles.Export(Cut(Path.GetFileNameWithoutExtension(fileName), 80), curve);
     }
 
+    /// <summary>The user may have named the device with characters that a file name cannot have.</summary>
+    internal static string EqFileName(string device) =>
+        (string.Concat(device.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + " EQ").Trim();
+
     public async Task ExportCurveAsync(Curve curve)
     {
-        var dialog = new SaveFileDialog { FileName = "GM01 Pro EQ", DefaultExt = ".json", Filter = "Luna EQ|*.json|Equalizer APO|*.txt" };
+        var dialog = new SaveFileDialog { FileName = EqFileName(manager.Active is { } device ? NameOf(device) : ""), DefaultExt = ".json", Filter = "Luna EQ|*.json|Equalizer APO|*.txt" };
         if (dialog.ShowDialog(window) != true) return;
         await File.WriteAllTextAsync(dialog.FileName, WriteCurve(dialog.FileName, curve));
     }
@@ -284,7 +345,8 @@ internal sealed class DesktopHost : IDashboardHost
             if (lastLogged?.Status != state.Status || lastLogged.Error != state.Error)
                 log.Record($"{state.Status} {state.Error}", state.Status is Connection.Connecting or Connection.Discovering);
             lastLogged = state;
-            if (!writing) Compare();
+            var seat = Current;
+            if (!seat.Writing) Compare(seat);
             Notify();
             Schedule();
         }, DispatcherPriority.Normal);
@@ -300,14 +362,15 @@ internal sealed class DesktopHost : IDashboardHost
     /// <summary>The user asks for the current settings, so whatever is found needs no warning.</summary>
     public Task RefreshAsync()
     {
-        if (suspended || closing || writing) return Task.CompletedTask;
-        Forget();
+        var seat = Current;
+        if (suspended || closing || seat.Writing) return Task.CompletedTask;
+        Forget(seat);
         return RescanAsync();
     }
 
     private Task RescanAsync()
     {
-        if (suspended || closing || writing) return Task.CompletedTask;
+        if (suspended || closing || Current.Writing) return Task.CompletedTask;
         retries = 0;
         monitor.Stop();
         return ScanAsync();
@@ -315,10 +378,65 @@ internal sealed class DesktopHost : IDashboardHost
 
     private async Task ScanAsync()
     {
-        failedWrite = false;
-        await controller.RefreshAsync();
-        Track();
+        Current.FailedWrite = false;
+        await manager.RefreshAsync();
+        var seat = Current;
+        if (!seat.Writing) Track(seat);
         if (CurveChanged) Notify();
+    }
+
+    public IReadOnlyList<DeviceEntry> Devices
+    {
+        get
+        {
+            var active = manager.Active;
+            return [.. manager.Devices.Select(d => new DeviceEntry(d.InstanceId, NameOf(d), d.Model, d.State, d == active, SettingsOf(d))
+                { KeyShared = d.StableKey == null && d.Identity.StableKey != null })];
+        }
+    }
+
+    private DeviceSettings? SettingsOf(ManagedDevice device) =>
+        device.StableKey is { } key ? data.Devices?.FirstOrDefault(s => s.Key == key) : null;
+    private string NameOf(ManagedDevice device) => SettingsOf(device)?.Name ?? device.Model.Name;
+
+    /// <summary>The name and the battery alert of the active device.</summary>
+    internal (string Id, string Name, bool LowBattery)? Alerts => manager.Active is { } device
+        ? (device.InstanceId, NameOf(device), SettingsOf(device)?.LowBattery ?? Settings.LowBattery) : null;
+
+    public async Task SelectDeviceAsync(string instanceId)
+    {
+        if (closing || manager.Active?.InstanceId == instanceId || !manager.Select(instanceId)) return;
+        monitor.Stop();
+        retries = early = 0;
+        data = data with { ActiveDevice = manager.Preferred };
+        Notify();
+        await PersistAsync();
+        var seat = Current;
+        // Nobody asked this device anything while another one was active.
+        if (!IsSimulator && !closing && !suspended && !seat.Writing && !seat.FailedWrite)
+            await (seat.State.Status == Connection.Connected ? CheckAsync(seat) : RescanAsync());
+        Schedule();
+    }
+
+    public Task ConfigureDeviceAsync(string instanceId, string? name, bool? lowBattery)
+    {
+        if (closing || manager.Devices.FirstOrDefault(d => d.InstanceId == instanceId) is not { } device) return Task.CompletedTask;
+        if (device.StableKey is not { } key) throw new DeviceException(Fault.Unsupported);
+        var settings = new DeviceSettings(key, device.Model.Id, string.IsNullOrWhiteSpace(name) ? null : name.Trim(), lowBattery);
+        if (!LocalStore.Valid(settings)) throw new DeviceException(Fault.Invalid);
+        var others = (data.Devices ?? []).Where(d => d.Key != key).ToArray();
+        if (others.Length >= LocalStore.Limit) { StorageError = true; Notify(); return Task.CompletedTask; }
+        data = data with { Devices = [.. others, settings] };
+        return PersistAsync();
+    }
+
+    public IDiagnosticInspector? Diagnostics => registry.Inspector as IDiagnosticInspector;
+
+    public async Task<IReadOnlyList<UnknownDevice>> InspectAsync()
+    {
+        if (closing || registry.Inspector is not { } inspector) return [];
+        using var limit = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(16));
+        return await inspector.InspectAsync(limit.Token);
     }
 
     public Task PowerAsync(bool sleep)
@@ -327,7 +445,7 @@ internal sealed class DesktopHost : IDashboardHost
         monitor.Stop();
         suspended = sleep;
         log.Record(sleep ? "Suspend" : "Resume");
-        return sleep ? controller.SuspendAsync() : RescanAsync();
+        return sleep ? manager.SuspendAsync() : RescanAsync();
     }
 
     public Task SimulateAsync(Scenario scenario)
@@ -339,9 +457,9 @@ internal sealed class DesktopHost : IDashboardHost
 
     public async Task ApplyAsync(int level)
     {
-        if (closing || suspended || writing) return;
+        if (closing || suspended || manager.Active is not { } device) return;
         monitor.Stop();
-        try { await controller.ApplyAsync(new(level)); }
+        try { await device.ApplyAsync(new(level)); }
         catch (DeviceException e) { log.Record(e.Fault.ToString()); Notify(); }
     }
 
@@ -426,15 +544,18 @@ internal sealed class DesktopHost : IDashboardHost
         catch (Exception e) when (e is UnauthorizedAccessException or IOException) { StorageError = true; Notify(); }
     }
 
+    /// <summary>Stops, but waits no longer than the limit. A driver that never returns must not keep a Luna without a window.</summary>
+    public Task StopAsync(Placement? normal, TimeSpan limit) => Task.WhenAny(StopAsync(normal), Task.Delay(limit));
+
     public async Task StopAsync(Placement? placement)
     {
         if (closing) return;
         closing = true;
         monitor.Stop();
         monitor.Tick -= MonitorTick;
-        controller.Changed -= OnState;
+        manager.Changed -= OnState;
         data = data with { Window = placement ?? data.Window };
-        await Task.WhenAll(controller.DisposeAsync().AsTask(), PersistAsync());
+        await Task.WhenAll(manager.DisposeAsync().AsTask(), PersistAsync());
         log.Record("Exit");
         await log.DisposeAsync();
     }

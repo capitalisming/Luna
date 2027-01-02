@@ -4,7 +4,7 @@ using System.Reflection.PortableExecutable;
 internal static class DesktopBoundary
 {
     private const string Assembly = "Luna.Devices.Moondrop";
-    private const string Backend = Assembly + ".LiveBackend";
+    private const string Models = Assembly + ".MoondropDevices";
     private const string Profiles = Assembly + ".SoundProfiles";
 
     // Inspect the built desktop client without loading it or opening any device.
@@ -27,33 +27,32 @@ internal static class DesktopBoundary
             return metadata.GetString(type.Namespace) + "." + metadata.GetString(type.Name);
         }
 
-        static bool Math(string type) => type.StartsWith(Assembly + ".Audio.", StringComparison.Ordinal);
         static InvalidOperationException Unexpected(string name) =>
             new("Unexpected direct hardware API in desktop build: " + name);
 
         foreach (var handle in metadata.TypeReferences)
-            if (Imported(handle) is { } type && type != Backend && type != Profiles && !Math(type))
+            if (Imported(handle) is { } type && type != Models && type != Profiles)
                 throw Unexpected(type);
 
-        bool constructorFound = false;
+        bool registryFound = false;
         foreach (var handle in metadata.MemberReferences)
         {
             var member = metadata.GetMemberReference(handle);
             if (member.Parent.Kind != HandleKind.TypeReference) continue;
-            if (Imported((TypeReferenceHandle)member.Parent) is not { } type || Math(type)) continue;
+            if (Imported((TypeReferenceHandle)member.Parent) is not { } type) continue;
 
             string name = metadata.GetString(member.Name);
             var signature = metadata.GetBlobReader(member.Signature);
             var header = signature.ReadSignatureHeader();
             bool method = header.Kind == SignatureKind.Method && !header.IsGeneric;
-            if (method && type == Backend && name == ".ctor" && header.IsInstance && signature.ReadCompressedInteger() == 0)
-                constructorFound = true;
+            if (method && type == Models && name == "Registry" && !header.IsInstance && signature.ReadCompressedInteger() == 1)
+                registryFound = true;
             else if (!method || type != Profiles || header.IsInstance || name is not ("Export" or "Import" or "Normalize" or
                 "Peak" or "AutoPreamp" or "Loudness"))
                 throw Unexpected(type + "." + name);
         }
 
-        if (!constructorFound) throw new InvalidOperationException("Missing live headset backend.");
-        Console.WriteLine("PASS desktop uses only the live backend constructor, profile conversion and preview math.");
+        if (!registryFound) throw new InvalidOperationException("Missing the registry of supported models.");
+        Console.WriteLine("PASS desktop uses only the model registry and profile conversion.");
     }
 }

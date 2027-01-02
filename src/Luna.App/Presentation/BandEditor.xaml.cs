@@ -51,9 +51,20 @@ public partial class BandEditor : UserControl
     private static Marker Snap(Marker marker) => marker with { Db = Snap(marker.Db), Q = Snap(marker.Q) };
     private bool inDemo;
     private Marker Current => Plot.Points[Plot.Active];
+    private double LowGain => source == null ? -6 : Limits.MinGain;
+    private double HighGain => source == null ? 6 : Limits.MaxGain;
+    private double HighQuality => Current.Shape == Shape.Peak ? Limits.MaxQuality : Limits.MaxShelfQuality;
     private Snapshot Capture() => new((Marker[])Plot.Points.Clone(), Plot.Active, Plot.Preamp, auto);
 
     private Curve? source;
+    private Func<double, double>? confirmed;
+    /// <summary>What the equalizer of the shown device can hold.</summary>
+    internal EqualizerLimits Limits
+    {
+        get => Plot.Limits;
+        set => Plot.Limits = value;
+    }
+    private string? owner;
     private bool loading, auto;
     internal event Action<Curve>? Submit;
     internal Curve ToCurve()
@@ -68,8 +79,18 @@ public partial class BandEditor : UserControl
     private static Marker[] Convert(Curve curve) => curve.Bands.Select(b =>
         new Marker(b.Hertz, b.Gain, b.Quality, true, b.Shape)).ToArray();
 
-    internal void LoadHardware(Curve? curve, bool translated)
+    internal void LoadHardware(Curve? curve, bool translated, string? device)
     {
+        // A draft and its history belong to one device, also if the next one holds the same curve.
+        if (device != null && device != owner)
+        {
+            if (owner != null)
+            {
+                Forget();
+                Attach(null);
+            }
+            owner = device;
+        }
         // A missing or equal readback keeps the unsaved draft. Only a different curve replaces it.
         curve ??= source;
         if (curve == null) return;
@@ -109,6 +130,7 @@ public partial class BandEditor : UserControl
     private void Attach(Curve? curve)
     {
         source = curve;
+        confirmed = curve == null ? null : PreviewResponse.Calculate(Convert(curve), curve.Preamp);
         Plot.Physical = curve != null;
         HardwareStrip.Visibility = curve != null ? Visibility.Visible : Visibility.Collapsed;
         EnabledBand.Visibility = curve == null ? Visibility.Visible : Visibility.Collapsed;
@@ -127,7 +149,14 @@ public partial class BandEditor : UserControl
     {
         if (loading || source == null || FilterBox.SelectedIndex < 0) return;
         var shape = (Shape)(FilterBox.SelectedIndex + 1);
-        if (shape != Shape.Peak && Current.Q > 1)
+        if (!Limits.Shapes.Contains(shape))
+        {
+            Refresh();
+            Error.Text = (string)FindResource("NotFitting");
+            Error.Visibility = Visibility.Visible;
+            return;
+        }
+        if (shape != Shape.Peak && Current.Q > Limits.MaxShelfQuality)
         {
             Refresh();
             Error.Text = (string)FindResource("ShelfQ");
@@ -205,21 +234,23 @@ public partial class BandEditor : UserControl
             Preamp.Text = draft.Preamp.ToString("0.0##", culture);
             AutoPreamp.IsChecked = auto;
             bool dirty = draft != source;
-            bool safe = PreviewResponse.Fits(draft);
+            bool safe = PreviewResponse.Fits(draft), held = Limits.Fits(draft);
+            Plot.Reference = dirty ? confirmed : null;
             int louder = dirty ? PreviewResponse.LouderBy(draft, source) : 0;
             Louder.Text = string.Format(culture, (string)FindResource("Louder"), louder);
             Louder.Visibility = louder > 0 ? Visibility.Visible : Visibility.Collapsed;
-            Remember.IsEnabled = dirty && safe;
+            Remember.IsEnabled = dirty && safe && held;
             Recall.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
             Recall.IsEnabled = dirty;
             Reset.IsEnabled = draft.Preamp != 0 || draft.Bands.Any(b => b.Gain != 0);
             SaveLabel.SetResourceReference(TextBlock.TextProperty, "Apply");
-            if (dirty && !safe)
+            if (dirty && !(safe && held))
             {
-                Error.Text = (string)FindResource("Headroom");
+                Error.Text = (string)FindResource(held ? "Headroom" : "NotFitting");
                 Error.Visibility = Visibility.Visible;
             }
         }
+        if (source == null) Plot.Reference = null;
         Plot.UpdateResponse();
         AutomationProperties.SetName(Plot, $"{TryFindResource("Band")} {Plot.SelectedBand}, {Frequency.Text} Hz, {Gain.Text} dB, Q {Q.Text}");
         PresetChanged?.Invoke();
@@ -349,9 +380,9 @@ public partial class BandEditor : UserControl
     private bool Commit(TextBox box)
     {
         bool live = source != null;
-        var (low, high, digits) = box == Frequency ? (20d, 20000d, 0) :
-            box == Preamp ? (-96d, 0d, 8) :
-            box == Gain ? (live ? (-18d, 12d, 8) : (-6d, 6d, 1)) : (0.1, Current.Shape == Shape.Peak ? 10d : 1d, live ? 8 : 2);
+        var (low, high, digits) = box == Frequency ? (Limits.MinHertz, Limits.MaxHertz, 0) :
+            box == Preamp ? (Limits.MinPreamp, Limits.MaxPreamp, 8) :
+            box == Gain ? (LowGain, HighGain, live ? 8 : 1) : (Limits.MinQuality, HighQuality, live ? 8 : 2);
         if (!double.TryParse(box.Text.Trim().Replace(',', '.'), NumberStyles.AllowLeadingSign |
             NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double value)
             || !double.IsFinite(value) || value < low || value > high)
@@ -411,8 +442,8 @@ public partial class BandEditor : UserControl
         {
             int step = (shift ? 10 : 1) * (e.Key is Key.Up or Key.Right ? 1 : -1);
             Change(e.Key is Key.Left or Key.Right
-                ? Current with { Hz = Math.Clamp(Current.Hz + step, 20, 20000) }
-                : Current with { Db = Math.Round(Math.Clamp(Current.Db + step / 10d, source == null ? -6 : -18, source == null ? 6 : 12), 1) });
+                ? Current with { Hz = Math.Clamp(Current.Hz + step, Limits.MinHertz, Limits.MaxHertz) }
+                : Current with { Db = Math.Round(Math.Clamp(Current.Db + step / 10d, LowGain, HighGain), 1) });
         }
         else return;
         e.Handled = true;
@@ -464,7 +495,7 @@ public partial class BandEditor : UserControl
     {
         if (drag != null || Plot.Hit(e.GetPosition(Plot)) != Plot.Active) return;
         Plot.Focus();
-        Change(Current with { Q = Math.Round(Math.Clamp(Current.Q + Math.Sign(e.Delta) * .1, .1, Current.Shape == Shape.Peak ? 10 : 1), 2) });
+        Change(Current with { Q = Math.Round(Math.Clamp(Current.Q + Math.Sign(e.Delta) * .1, Limits.MinQuality, HighQuality), 2) });
         e.Handled = true;
     }
 }

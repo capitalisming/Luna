@@ -33,7 +33,17 @@ internal sealed class Ui
 
     public static DeviceState Connected(Sound sound) => new(Connection.Connected,
         new(0x35D8, 0x0133, "Test", "Test", "test", "test", Transport.UsbHid, 4),
-        new(true, new(Support.Supported), 83, Sound: sound), Stale: false);
+        new(true, Can(sound), 83, Sound: sound), Stale: false);
+
+    /// <summary>What the GM01 adapter reports for these readings.</summary>
+    public static DeviceCapabilities Can(Sound sound)
+    {
+        var all = DeviceCapabilities.Of(sound, sound.Firmware == "1.5.3");
+        return sound.Gain == OutputGain.Low ? all with { Gain = Support.ReadOnly } : all;
+    }
+    public static DeviceCapabilities Writable { get; } = Can(Headset(Make()));
+    public static DeviceRegistry Registry(IDeviceBackend backend, string model = "model") =>
+        new([new(new(model, "test", "test", DeviceKind.Headset, EqualizerLimits.TenBand), backend)]);
 
     public readonly TestHost Host = new();
     public readonly Dashboard View;
@@ -155,4 +165,10 @@ internal sealed class Ui
     public TextBox? RenameBox(string curve) => Inside(CurveList).OfType<TextBox>()
         .SingleOrDefault(t => AutomationProperties.GetName(t) == Word("ProfileName") + " " + curve);
     public bool Listed(string name) => Inside(CurveList).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == name);
+}
+
+internal static class HostExtensions
+{
+    /// <summary>Submits as the dashboard does, for the connection that is shown now.</summary>
+    public static Task SendAsync(this DesktopHost host, Change change) => host.SubmitAsync(change with { Target = host.State.Target });
 }

@@ -103,7 +103,7 @@ internal static class Stage3RegressionChecks
                 try
                 {
                     var store = new LocalStore(directory.FullName);
-                    var host = new DesktopHost(other, store, await store.LoadAsync("en"), new LocalLog(directory.FullName), new SimulatedDevice());
+                    var host = new DesktopHost(other, store, await store.LoadAsync("en"), new LocalLog(directory.FullName), new SimulatedDevice().Registry());
                     var view = new Dashboard(host);
                     ((Slider)view.FindName("TransparencyOption")).Value = 25;
                     view.Flush();

@@ -26,7 +26,8 @@ There is no guaranteed response time and no bounty.
 - Luna changing a headset setting without an explicit user action, on unverified firmware, or on the wrong device
 - a way around the command allowlist, value limits or readback in the MOONDROP backend
 - a device reply or an imported profile file that crashes Luna, runs code or leads to an unsafe write
-- serial numbers, device paths or packets ending up in logs or exported files
+- serial numbers, device paths or packets ending up in logs or exported files, including diagnostic reports
+- Device Inspector sending anything to a device, or a report leaving the PC without the user
 - Luna connecting to the network or asking for administrator rights, which it should never do
 - a problem in the published package, including an outdated bundled .NET runtime with a known vulnerability
 

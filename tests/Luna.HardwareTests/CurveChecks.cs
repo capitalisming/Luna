@@ -208,6 +208,74 @@ internal static class CurveChecks
         return Task.CompletedTask;
     }
 
+    // One of two identical receivers is addressed. The other one must never answer for it.
+    private static Task AddressAsync(Failure expected, int? index, uint receiver, params (uint Group, Layout Layout)[] found)
+    {
+        try
+        {
+            int picked = BatteryProbe.Select(found.Select(f => f.Layout).ToArray(), found.Select(f => f.Group).ToArray(), receiver);
+            Require(expected == Failure.None && picked == index && found[picked].Group == receiver, $"picked {picked}, expected {expected} {index}");
+        }
+        catch (DeviceException e) { Require(e.Fault == expected, $"gave {e.Fault}, expected {expected}"); }
+        return Task.CompletedTask;
+    }
+
+    private static Task VanishedAsync()
+    {
+        var left = MoondropBackend.Identify([new(7, 4), new(8, 4)], node => node == 7 ? null : Guid.NewGuid());
+        Require(left.Length == 1 && MoondropBackend.Node(left[0]) == 8, $"{left.Length} receivers left");
+        // No device has this number, so Windows is asked about nothing real.
+        if (OperatingSystem.IsWindows()) Require(HidInventory.FindContainer(uint.MaxValue) == null, "a missing node has a container");
+        return Task.CompletedTask;
+    }
+
+    // Nothing tells which receiver a cabled headset belongs to.
+    private static Task OneReceiverAsync()
+    {
+        static bool Cabled(params int[] sizes) => MoondropBackend.Cabled(sizes.Index().ToDictionary(s => (uint)s.Index, s => s.Item));
+        Require(Cabled(4, 1) && Cabled(1) && !Cabled(4) && !Cabled(4, 4, 1), "wrong reason");
+        return Task.CompletedTask;
+    }
+
+    private static Task LockAsync()
+    {
+        var alone = Gm01Reader.LockNames(7, [new(7, 4), new(9, 1)]);
+        Require(alone.Contains(@"Local\Luna.GM01.0133.Telemetry"), "a lone receiver lost the lock shared with 0.3.0");
+        string[] a = Gm01Reader.LockNames(7, [new(7, 4), new(8, 4)]), b = Gm01Reader.LockNames(8, [new(7, 4), new(8, 4)]);
+        Require(!a.Intersect(b).Any(), "two receivers share a lock");
+
+        // The same names with a random end, so that a running Luna is not disturbed.
+        string tail = ".Test." + Guid.NewGuid().ToString("N");
+        string[] Test(string[] names) => [.. names.Select(n => n + tail)];
+        static bool Free(string[] names)
+        {
+            try { Gm01Reader.Hold(names).Dispose(); return true; }
+            catch (DeviceException e) when (e.Fault == Failure.Busy) { return false; }
+        }
+        using (Gm01Reader.Hold(Test(alone)))
+            Require(!Free(Test(a)) && Free(Test(b)), "a second receiver appeared during a query and let another query in");
+        using (Gm01Reader.Hold(Test(a)))
+            Require(!Free(Test(alone)) && Free(Test(b)), "the second receiver left during a query and let another query in");
+        using (Gm01Reader.Hold(Test([alone[^1]])))
+            Require(!Free(Test(alone)) && Free(Test([alone[0]])), "0.3.0 is querying, or a failed attempt kept a name");
+        Require(Free(Test(alone)), "names were not released");
+        return Task.CompletedTask;
+    }
+
+    private static Task IdentityAsync()
+    {
+        var id = LiveSessionChecks.Inventory.Identity;
+        Require(MoondropBackend.Node(id with { InstanceId = "usb-1F" }) == 0x1F, "node");
+        foreach (var bad in new[] { "fake", "usb-", "usb-xyz", "1F", "usb-123456789" })
+            try { MoondropBackend.Node(id with { InstanceId = bad }); throw new InvalidOperationException("accepted " + bad); }
+            catch (DeviceException e) when (e.Fault == Failure.Invalid) { }
+        var container = Guid.NewGuid();
+        string key = MoondropBackend.Key("m", container);
+        Require(key == MoondropBackend.Key("m", container) && key != MoondropBackend.Key("m", Guid.NewGuid()) &&
+            key != MoondropBackend.Key("n", container) && !key.Contains(container.ToString("N")[..8], StringComparison.OrdinalIgnoreCase), "stable key");
+        return Task.CompletedTask;
+    }
+
     private static Task ReceiversAsync((uint, int)[] found, params uint[] expected)
     {
         var kept = MoondropBackend.Receivers(found.ToDictionary(f => f.Item1, f => f.Item2)).Select(p => p.Key).Order().ToArray();
@@ -247,8 +315,18 @@ internal static class CurveChecks
             ("unknown receiver beside a cable", () => SelectAsync(Failure.Unsupported, null, (7, other), (7, other), (7, other), (7, other), (9, ok))),
             ("receiver beside an unknown four", () => SelectAsync(Failure.Unsupported, null, [.. dongle, (8, other), (8, other), (8, other), (8, other)])),
             ("two-collection interface beside a cable", () => SelectAsync(Failure.Unsupported, null, (7, ok), (7, other), (9, other))),
+            ("first of two receivers", () => AddressAsync(Failure.None, 2, 7, [.. dongle, (8, ok), (8, other), (8, other), (8, other)])),
+            ("second of two receivers", () => AddressAsync(Failure.None, 4, 8, [.. dongle, (8, ok), (8, other), (8, other), (8, other)])),
+            ("receiver replaced by another", () => AddressAsync(Failure.Removed, null, 5, dongle)),
+            ("nothing attached", () => AddressAsync(Failure.Removed, null, 7)),
+            ("addressed cable", () => AddressAsync(Failure.Wired, null, 9, [.. dongle, (9, ok)])),
+            ("addressed unknown layout", () => AddressAsync(Failure.Unsupported, null, 8, [.. dongle, (8, other), (8, other), (8, other), (8, other)])),
+            ("lock names", LockAsync),
+            ("instance and stable identifiers", IdentityAsync),
             ("discovery drops the cable", () => ReceiversAsync([(7, 4), (9, 1)], 7)),
             ("discovery drops the cable listed first", () => ReceiversAsync([(9, 1), (7, 4)], 7)),
+            ("discovery skips a receiver that has just left", VanishedAsync),
+            ("a cable explains a lost link only beside one receiver", OneReceiverAsync),
             ("discovery keeps a lone cable", () => ReceiversAsync([(9, 1)], 9)),
             ("discovery keeps a lone receiver", () => ReceiversAsync([(7, 4)], 7)),
             ("discovery keeps both receivers", () => ReceiversAsync([(7, 4), (8, 4), (9, 1)], 7, 8)),

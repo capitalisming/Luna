@@ -17,6 +17,7 @@ internal static partial class HidInventory
     private const uint StringList = 0x2012;
     private const uint BufferSmall = 0x1A;
     private const uint NoSuchValue = 0x25;
+    private static readonly PropertyKey ContainerId = new(new Guid("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), 2);
     private static readonly PropertyKey HardwareIds = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 3);
 
     // Every top-level HID collection has its own devnode. Group by their common USB
@@ -50,6 +51,20 @@ internal static partial class HidInventory
                 details?.Add(Describe(set, ref info, in hid, parent));
             }
         }
+    }
+
+    /// <summary>The physical device that a node belongs to, as Windows groups it.</summary>
+    internal static Guid ContainerOf(uint node) => FindContainer(node) ?? throw new DeviceException(Fault.Read);
+
+    /// <summary>Null if the node no longer exists.</summary>
+    internal static Guid? FindContainer(uint node)
+    {
+        var guid = new byte[16];
+        uint size = 16;
+        var result = CM_Get_DevNode_PropertyW(node, in ContainerId, out var type, guid, ref size, 0);
+        if (Removed(result)) return null;
+        CheckResult(result);
+        return size == 16 && type == 13 && new Guid(guid) is var id && id != Guid.Empty ? id : throw new DeviceException(Fault.Invalid);
     }
 
     private static bool IsTarget(string id)

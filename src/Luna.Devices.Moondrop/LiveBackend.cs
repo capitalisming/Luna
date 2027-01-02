@@ -14,7 +14,7 @@ public sealed class LiveBackend : ISoundBackend
     {
         await using var check = await inventory.OpenAsync(device, token).ConfigureAwait(false);
         await check.ReadAsync(token).ConfigureAwait(false);
-        return new LiveSession(new Receiver(), device, inventory, MoondropBackend.CabledAsync);
+        return new LiveSession(new Receiver(MoondropBackend.Node(device)), device, inventory, MoondropBackend.CabledAsync);
     }
 }
 
@@ -24,15 +24,15 @@ internal interface IReceiver
     Task<WindowsLevels?> AudioAsync(CancellationToken ct);
 }
 
-internal sealed class Receiver : IReceiver
+internal sealed class Receiver(uint node) : IReceiver
 {
     public Task<T> UseAsync<T>(Func<Stream, Guid, CancellationToken, Task<T>> action, CancellationToken ct)
-        => Gm01Reader.WithReceiverAsync(action, ct);
+        => Gm01Reader.WithReceiverAsync(action, ct, null, node);
 
     public async Task<WindowsLevels?> AudioAsync(CancellationToken ct)
     {
         if (!OperatingSystem.IsWindows()) return null;
-        try { return await WindowsAudio.ReadAsync(ct).WaitAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false); }
+        try { return await WindowsAudio.ReadAsync(ct, node).WaitAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false); }
         catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException)) { return null; }
     }
 }
@@ -70,7 +70,7 @@ internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDevi
     {
         ct.ThrowIfCancellationRequested();
         var list = await inventory.DiscoverAsync(ct).ConfigureAwait(false);
-        if (closed || list.Count != 1 || list[0] != identity) throw new DeviceException(Fault.Removed);
+        if (closed || !list.Contains(identity)) throw new DeviceException(Fault.Removed);
     }
 
     private void Bind(Guid id)
@@ -103,8 +103,19 @@ internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDevi
             return last = new(null, new(), Sound: new(null, null, null, null, null, null, before.Playback, before.Microphone), Issue: e.Fault);
         }
         await VerifyAsync(ct);
-        if (curve != before.Eq) last = last with { Sound = confirmed = before with { Eq = curve } };
+        if (curve != before.Eq)
+        {
+            confirmed = before with { Eq = curve };
+            last = last with { Sound = confirmed, Capabilities = Capabilities(confirmed, last.BatteryPercent.HasValue) };
+        }
         return last;
+    }
+
+    private static DeviceCapabilities Capabilities(Sound sound, bool battery)
+    {
+        var all = DeviceCapabilities.Of(sound, sound.Firmware == Gm01Configuration.Firmware, battery ? Support.Supported : Support.Unknown);
+        // Only High and Mid were ever written to a headset.
+        return sound.Gain == OutputGain.Low ? all with { Gain = Support.ReadOnly } : all;
     }
 
     private static bool Unavailable(Fault fault) => fault is Fault.Denied or Fault.LinkLost or Fault.Busy or
@@ -189,7 +200,7 @@ internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDevi
             }
             while (linked && todo.Count > 0 && failures < 3);
             result = linked
-                ? new(true, new(battery.HasValue ? Support.Supported : Support.Unknown), battery, Sound: sound == known ? known : sound)
+                ? new(true, Capabilities(sound, battery.HasValue), battery, Sound: sound == known ? known : sound)
                 // On a cable the headset leaves the radio link.
                 : cabled != null && await cabled(ct).ConfigureAwait(false)
                 ? new(null, new(), Sound: levels, Issue: Fault.Wired)
@@ -207,7 +218,7 @@ internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDevi
 
     public async Task<Reading> SubmitAsync(Change change, CancellationToken ct)
     {
-        if (closed || confirmed is not { Editable: true } before || !ReferenceEquals(change.Expected, before) || receiver == null)
+        if (closed || confirmed is not { Firmware: Gm01Configuration.Firmware } before || !ReferenceEquals(change.Expected, before) || receiver == null)
             throw new DeviceException(Fault.Invalid);
         await VerifyAsync(ct);
         bool attempted = false;
@@ -255,7 +266,7 @@ internal sealed class LiveSession(IReceiver port, DeviceIdentity identity, IDevi
             SetGain c => before with { Gain = c.Value },
             _ => throw new DeviceException(Fault.Unsupported)
         };
-        return last = last! with { Sound = confirmed };
+        return last = last! with { Sound = confirmed, Capabilities = Capabilities(confirmed, last.BatteryPercent.HasValue) };
     }
 
     public Task<Reading> ApplyAsync(SetDemoLevel command, CancellationToken token) => throw new DeviceException(Fault.Unsupported);

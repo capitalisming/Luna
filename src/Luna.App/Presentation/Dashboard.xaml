@@ -49,12 +49,12 @@
     </Style>
     <Style TargetType="Border" x:Key="Box">
       <Setter Property="Padding" Value="0,13"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
       <Setter Property="BorderThickness" Value="0,0,0,1"/>
     </Style>
     <Style TargetType="TextBlock" x:Key="Heading">
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="FontSize" Value="21"/>
+      <Setter Property="FontWeight" Value="Light"/>
+      <Setter Property="FontSize" Value="26"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <Style TargetType="TextBlock" x:Key="Hint">
@@ -93,7 +93,15 @@
           <DockPanel Margin="5,4,0,0">
             <ComboBox x:Name="ToneBox" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="18"
                       AutomationProperties.Name="{DynamicResource Tone}" DropDownOpened="ToneOpened" DropDownClosed="ToneClosed" SelectionChanged="ToneChanged"/>
-            <TextBlock Text="{DynamicResource Model}" FontSize="30" FontWeight="Light" VerticalAlignment="Center" Margin="0,0,25,0"/>
+            <Button x:Name="DeviceName" Click="OpenDevices" Padding="10,0" Margin="-10,0,11,0" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="DeviceLabel" FontSize="30" FontWeight="Light" TextTrimming="CharacterEllipsis"/>
+                <Path x:Name="DeviceArrow" Data="M0,0 L5,5 10,0" Stroke="{DynamicResource Muted}" StrokeThickness="1.15" VerticalAlignment="Center" Margin="10,5,0,0"/>
+              </StackPanel>
+              <Button.ContextMenu>
+                <ContextMenu x:Name="DeviceMenu" Style="{StaticResource Menu}" Background="{DynamicResource Float}" Placement="Bottom" Opened="DevicesOpened"/>
+              </Button.ContextMenu>
+            </Button>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <Ellipse x:Name="Signal" Width="5" Height="5" Margin="0,0,7,0"/>
               <TextBlock x:Name="Status" MaxWidth="300" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" Foreground="{DynamicResource Muted}" AutomationProperties.LiveSetting="Polite"/>
@@ -110,6 +118,9 @@
             <TextBlock x:Name="UnavailableText" TextWrapping="Wrap" TextAlignment="Center" FontSize="18" FontWeight="Light"/>
             <TextBlock x:Name="UnavailableHelp" TextAlignment="Center" Style="{StaticResource Hint}"/>
             <Button x:Name="Retry" Click="RefreshClicked" HorizontalAlignment="Center" Content="{DynamicResource Refresh}" Margin="0,16,0,0"/>
+            <Button x:Name="NotListed" Click="InspectClicked" HorizontalAlignment="Center" Margin="0,2,0,0">
+              <TextBlock Text="{DynamicResource InspectMenu}" Foreground="{DynamicResource Muted}" FontSize="13"/>
+            </Button>
           </StackPanel>
           <local:BandEditor x:Name="Editor" Margin="0,26,0,0"/>
           <Expander x:Name="Simulated" Header="{DynamicResource SimTools}" Margin="0,17,0,0">
@@ -143,7 +154,7 @@
         <StackPanel x:Name="MicPage" MaxWidth="680">
           <TextBlock Text="{DynamicResource Mic}" Style="{StaticResource Heading}"/>
           <TextBlock x:Name="MicInfo" Style="{StaticResource Hint}"/>
-          <Border Style="{StaticResource Box}"><CheckBox x:Name="Enc" Content="{DynamicResource EncLabel}" Checked="ControlToggled" Unchecked="ControlToggled"/></Border>
+          <Border x:Name="EncRow" Style="{StaticResource Box}"><CheckBox x:Name="Enc" Content="{DynamicResource EncLabel}" Checked="ControlToggled" Unchecked="ControlToggled"/></Border>
           <TextBlock x:Name="MicLevel" Style="{StaticResource Hint}"/>
         </StackPanel>
         <StackPanel x:Name="ProfilesPage" MaxWidth="680">
@@ -248,16 +259,26 @@
           </DockPanel>
           <StackPanel x:Name="Physical">
             <TextBlock x:Name="Firmware" Style="{StaticResource Hint}"/>
+            <Border x:Name="NameRow" Style="{StaticResource Box}">
+              <StackPanel>
+                <DockPanel>
+                  <TextBlock Text="{DynamicResource DeviceTitle}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                  <TextBox x:Name="DeviceTitle" MaxLength="64" MinWidth="180" MaxWidth="320" HorizontalAlignment="Right" TextAlignment="Right" GotKeyboardFocus="NameEntered" LostKeyboardFocus="NameLeft" KeyDown="NameKey" AutomationProperties.Name="{DynamicResource DeviceTitle}"/>
+                </DockPanel>
+                <TextBlock x:Name="NameHint" Text="{DynamicResource DeviceUnknown}" Style="{StaticResource Hint}"/>
+              </StackPanel>
+            </Border>
+            <Border x:Name="AlertRow" Style="{StaticResource Box}"><CheckBox x:Name="DeviceAlert" Content="{DynamicResource DeviceAlert}" Checked="AlertToggled" Unchecked="AlertToggled"/></Border>
             <TextBlock x:Name="Playback" Style="{StaticResource Hint}"/>
-            <Border Style="{StaticResource Box}"><CheckBox x:Name="Indicator" Content="{DynamicResource IndicatorLabel}" Checked="ControlToggled" Unchecked="ControlToggled"/></Border>
-            <Border Style="{StaticResource Box}"><CheckBox x:Name="Prompts" Content="{DynamicResource PromptsLabel}" Checked="ControlToggled" Unchecked="ControlToggled"/></Border>
-            <Border Style="{StaticResource Box}">
+            <Border x:Name="IndicatorRow" Style="{StaticResource Box}"><CheckBox x:Name="Indicator" Content="{DynamicResource IndicatorLabel}" Checked="ControlToggled" Unchecked="ControlToggled"/></Border>
+            <Border x:Name="PromptsRow" Style="{StaticResource Box}"><CheckBox x:Name="Prompts" Content="{DynamicResource PromptsLabel}" Checked="ControlToggled" Unchecked="ControlToggled"/></Border>
+            <Border x:Name="GainRow" Style="{StaticResource Box}">
               <DockPanel>
                 <ComboBox x:Name="Output" DockPanel.Dock="Right" SelectionChanged="OutputChanged" AutomationProperties.Name="{DynamicResource GainLabel}"/>
                 <TextBlock Text="{DynamicResource GainLabel}" VerticalAlignment="Center"/>
               </DockPanel>
             </Border>
-            <TextBlock Text="{DynamicResource NoiseUnknown}" Style="{StaticResource Hint}"/>
+            <TextBlock x:Name="NoiseHint" Text="{DynamicResource NoiseUnknown}" Style="{StaticResource Hint}"/>
             <Border Style="{StaticResource Box}">
               <StackPanel>
                 <TextBlock x:Name="ReceiverTitle" FontWeight="SemiBold"/>
@@ -265,6 +286,31 @@
               </StackPanel>
             </Border>
           </StackPanel>
+        </StackPanel>
+        <StackPanel x:Name="InspectorPage" MaxWidth="680" Visibility="Collapsed">
+          <TextBlock Text="{DynamicResource InspectTitle}" TextWrapping="Wrap" Style="{StaticResource Heading}"/>
+          <TextBlock Text="{DynamicResource InspectHelp}" Style="{StaticResource Hint}"/>
+          <Button x:Name="InspectButton" Content="{DynamicResource InspectStart}" Click="LookForDevices" HorizontalAlignment="Left" Margin="-10,14,0,0"/>
+          <TextBlock x:Name="InspectStatus" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>
+          <Button x:Name="InspectCancel" Content="{DynamicResource InspectCancel}" Click="CancelInspection" Visibility="Collapsed" HorizontalAlignment="Left" Margin="-10,4,0,0"/>
+          <StackPanel x:Name="UnknownList" Margin="0,6,0,0"/>
+          <StackPanel x:Name="ReportPanel" Visibility="Collapsed" Margin="0,18,0,0">
+            <TextBlock x:Name="ReportTitle" FontSize="18" TextWrapping="Wrap"/>
+            <TextBlock x:Name="ReportNotes" Style="{StaticResource Hint}"/>
+            <Button x:Name="ReportMore" Content="{DynamicResource InspectDetails}" Click="ToggleDetails" HorizontalAlignment="Left" Margin="-10,8,0,0"/>
+            <StackPanel x:Name="ReportDetails" Visibility="Collapsed"/>
+            <DockPanel Margin="0,14,0,0">
+              <ComboBox x:Name="ReportFormat" DockPanel.Dock="Right" SelectionChanged="FormatChanged" AutomationProperties.Name="{DynamicResource InspectFile}"/>
+              <TextBlock Text="{DynamicResource InspectFile}" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock Text="{DynamicResource InspectFileHelp}" Style="{StaticResource Hint}" Margin="0,0,0,8"/>
+            <TextBox x:Name="ReportText" IsReadOnly="True" FontFamily="Consolas" FontSize="12" Height="190" Background="{DynamicResource Hover}" Padding="10" VerticalContentAlignment="Top"
+                     Style="{StaticResource Reading}" AutomationProperties.Name="{DynamicResource InspectFile}"/>
+            <Button x:Name="ReportSave" Content="{DynamicResource InspectSave}" Click="SaveReport" HorizontalAlignment="Left" Margin="-10,8,0,0"/>
+            <TextBlock x:Name="ReportResult" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>
+          </StackPanel>
+          <Button x:Name="InspectForm" Content="{DynamicResource InspectForm}" Click="OpenForm" HorizontalAlignment="Left" Margin="-10,16,0,0"/>
+          <TextBlock Text="{DynamicResource InspectFormHelp}" Style="{StaticResource Hint}" Margin="0"/>
         </StackPanel>
       </Grid>
     </ScrollViewer>

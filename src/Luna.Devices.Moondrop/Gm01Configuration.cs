@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using Luna.Core;
 
 namespace Luna.Devices.Moondrop;
@@ -9,6 +10,9 @@ public enum UpdateResult { Unchanged, Applied, Restored, Uncertain }
 /// An uncertain outcome requires a fresh read. Never retry a change automatically.</summary>
 internal static class Gm01Configuration
 {
+    /// <summary>The only version that writes were verified on.</summary>
+    internal const string Firmware = "1.5.3";
+
     private static async Task SendAsync(Stream io, byte[] frame, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -19,12 +23,17 @@ internal static class Gm01Configuration
     }
 
     // Curve writes are paced like the vendor app. The readback catches a lost one.
+    private static readonly TimeSpan CurvePause = TimeSpan.FromMilliseconds(25);
+
     private static async Task SendCurveAsync(Stream io, byte[] frame, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(2000);
         await io.WriteAsync(frame, limit.Token).ConfigureAwait(false);
-        await Task.Delay(25, limit.Token).ConfigureAwait(false);
+        long sent = Stopwatch.GetTimestamp();
+        // Task.Delay can end a few milliseconds early.
+        while (CurvePause - Stopwatch.GetElapsedTime(sent) is var left && left > TimeSpan.Zero)
+            await Task.Delay((int)Math.Ceiling(left.TotalMilliseconds), limit.Token).ConfigureAwait(false);
     }
 
     private static byte[] Encode(DspSnapshot profile, int index)
@@ -55,7 +64,7 @@ internal static class Gm01Configuration
     private static async Task<Gm01Reader> StartAsync(Stream stream, CancellationToken ct)
     {
         var reader = new Gm01Reader(stream, ct, null);
-        if (await reader.FirmwareAsync().ConfigureAwait(false) != "1.5.3")
+        if (await reader.FirmwareAsync().ConfigureAwait(false) != Firmware)
             throw new DeviceException(Fault.Unsupported);
         return reader;
     }
