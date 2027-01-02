@@ -9,7 +9,7 @@ Status: partial
 | Field | Value |
 | --- | --- |
 | schemaVersion | 1 |
-| lunaVersion | 0.3.0 |
+| lunaVersion | 0.4.0 |
 | origin | synthetic |
 | manufacturer | unavailable |
 | model | unavailable |

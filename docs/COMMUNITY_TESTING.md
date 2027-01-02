@@ -31,8 +31,8 @@ To see which one you have, open Device Manager, find the receiver's HID devices,
 Device Inspector is part of Luna 0.4.0 and is not in 0.3.0.
 
 1. Install the current Luna. Close MOONDROP Hub and connect the device as usual.
-2. Open Device Inspector, choose the device and start the check.
-3. Read the report, then save it as Markdown or JSON.
+2. Press the device name at the top left (or **No device**), then **Device not listed?** and **Look for devices**.
+3. Press **Check** next to your device. Read the report, then press **Save report**. Markdown and JSON are available.
 4. Attach it to the report form and add the model name yourself.
 
 Luna reads what Windows already knows. It sends nothing to the device, changes no setting and uploads nothing.

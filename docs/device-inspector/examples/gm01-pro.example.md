@@ -7,7 +7,7 @@ Status: complete
 | Field | Value |
 | --- | --- |
 | schemaVersion | 1 |
-| lunaVersion | 0.3.0 |
+| lunaVersion | 0.4.0 |
 | origin | hardware |
 | manufacturer | MOONDROP |
 | model | GM01 Pro |

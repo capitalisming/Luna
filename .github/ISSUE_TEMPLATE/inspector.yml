@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Device Inspector comes with Luna 0.4.0. Without it, use the device request form.
+        Device Inspector comes with Luna 0.4.0: press the device name, then **Device not listed?**. Without it, use the device request form.
 
         **Issues are public.** Read the whole report before you attach it. It should contain no serial numbers, MAC addresses, names or file paths. If you find one, do not post the report and tell us only which field it was in.
 

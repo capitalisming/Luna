@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.0
 
 Luna still controls one model, the GM01 Pro. Several devices at once were tried only with simulated ones.
 

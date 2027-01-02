@@ -7,10 +7,10 @@ Build Luna.sln in Release first. Tests are executable projects with nonzero fail
 | Core and integration | dotnet run --project tests/Luna.Tests -c Release --no-build | 283 checks passed |
 | Hardware protocol fixtures | dotnet run --project tests/Luna.HardwareTests -c Release --no-build -- --offline | Software only, no receiver needed |
 | Desktop hardware references | dotnet run --project tests/Luna.Tests -c Release --no-build -- --desktop-boundary src/Luna.App/bin/Release/net11.0-windows/Luna.dll | Only MoondropDevices.Registry, SoundProfiles and response math may be referenced |
-| Offscreen WPF controls, interactive desktop | dotnet run --project tests/Luna.UITests -c Release --no-build | 620 checks passed |
+| Offscreen WPF controls, interactive desktop | dotnet run --project tests/Luna.UITests -c Release --no-build | 670 checks passed |
 | Simulator shell | Luna.exe --smoke --simulator | Connected, level readback, local profile, detach, reconnect, theme and language switch |
 | Absence | Luna.exe --smoke --simulator --absent | Disconnected, no battery |
-| Live shell, queries the headset | Luna.exe --smoke | Not run for 0.3.0. The normal app was, see HARDWARE_SAFETY.md |
+| Live shell, queries the headset | Luna.exe --smoke | Six runs of 0.4.0 connected and only read, see HARDWARE_SAFETY.md |
 | Opt-in PnP test | dotnet run --project tests/Luna.HardwareTests -c Release --no-build -- --inventory | One matching interface and four collections. Exit 77 means skipped |
 
 The UI checks can share the work: start four processes with `-- --part 1/4` to `-- --part 4/4`. Together they run every group, and each repeats the opening checks. Pacing and animation checks measure real time, so confirm a failure on a busy machine with that part alone.

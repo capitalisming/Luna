@@ -3,7 +3,7 @@
 Device Inspector helps owners of other MOONDROP products describe their hardware to the project. The owner picks one device,
 Luna reads what Windows already knows about it, shows the report and saves it where the owner chooses. Nothing is uploaded.
 
-Status: the backend exists in `src/Luna.Devices.Inspection`. It is not connected to the application yet but is built with `Luna.sln`.
+The backend is `src/Luna.Devices.Inspection`. In the window it opens from the device name under **Device not listed?**.
 
 ```text
 DiscoverAsync ─ InspectionTarget (local picker data, never exported)
