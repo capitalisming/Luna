@@ -12,6 +12,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Luna.App.Presentation;
 using Luna.Core;
+using Luna.Devices.Inspection;
 using Luna.Devices.Moondrop;
 using Luna.Simulator;
 using Forms = System.Windows.Forms;
@@ -59,7 +60,7 @@ internal static class Program
                 var result = await Task.Run(() => store.LoadAsync(Preferences.LanguageOf(CultureInfo.CurrentUICulture)));
                 if (probe) result = new(new(new("ru", Theme.Dark), []), false, false);
                 var registry = simulator ? new SimulatedDevice
-                    { Scenario = args.Contains("--absent") ? Scenario.Absent : Scenario.Normal }.Registry() : MoondropDevices.Registry();
+                    { Scenario = args.Contains("--absent") ? Scenario.Absent : Scenario.Normal }.Registry() : MoondropDevices.Registry(new DeviceInspector());
                 var host = new DesktopHost(window, store, result, log, registry);
                 var shell = new Shell(window, host);
                 shell.Start(instance.Wake);

@@ -22,6 +22,7 @@ internal sealed class TestHost : IDashboardHost
     public Task ConfigureDeviceAsync(string instanceId, string? name, bool? lowBattery) => Task.CompletedTask;
     public IReadOnlyList<UnknownDevice> Unknown { get; set; } = [];
     public Task<IReadOnlyList<UnknownDevice>> InspectAsync() => Task.FromResult(Unknown);
+    public Luna.Devices.Inspection.IDiagnosticInspector? Diagnostics { get; set; }
     public bool IsSimulator { get; private set; } = true;
     public Scenario Scenario { get; private set; }
     public Preferences Settings { get; private set; } = new("ru", Theme.Light);

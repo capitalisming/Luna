@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using Luna.Core;
+using Luna.Devices.Inspection;
 using Luna.Devices.Moondrop;
 using Luna.Simulator;
 using Microsoft.Win32;
@@ -417,6 +418,8 @@ internal sealed class DesktopHost : IDashboardHost
         data = data with { Devices = [.. others, settings] };
         return PersistAsync();
     }
+
+    public IDiagnosticInspector? Diagnostics => registry.Inspector as IDiagnosticInspector;
 
     public async Task<IReadOnlyList<UnknownDevice>> InspectAsync()
     {

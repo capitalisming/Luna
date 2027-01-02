@@ -46,7 +46,7 @@ internal static class DesktopBoundary
             var signature = metadata.GetBlobReader(member.Signature);
             var header = signature.ReadSignatureHeader();
             bool method = header.Kind == SignatureKind.Method && !header.IsGeneric;
-            if (method && type == Models && name == "Registry" && !header.IsInstance && signature.ReadCompressedInteger() == 0)
+            if (method && type == Models && name == "Registry" && !header.IsInstance && signature.ReadCompressedInteger() == 1)
                 registryFound = true;
             else if (!method || type != Profiles || header.IsInstance || name is not ("Export" or "Import" or "Normalize" or
                 "Peak" or "AutoPreamp" or "Loudness"))

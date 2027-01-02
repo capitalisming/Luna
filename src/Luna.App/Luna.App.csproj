@@ -18,5 +18,6 @@
     <ProjectReference Include="../Luna.Core/Luna.Core.csproj" />
     <ProjectReference Include="../Luna.Simulator/Luna.Simulator.csproj" />
     <ProjectReference Include="../Luna.Devices.Moondrop/Luna.Devices.Moondrop.csproj" />
+    <ProjectReference Include="../Luna.Devices.Inspection/Luna.Devices.Inspection.csproj" />
   </ItemGroup>
 </Project>

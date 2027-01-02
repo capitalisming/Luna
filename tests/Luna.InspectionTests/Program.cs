@@ -39,7 +39,7 @@ if (args is ["--write-examples", var target])
 
 (string Name, Func<Task> Run)[] checks =
 [
-    ("identifiers", Sync(InspectionChecks.Identifiers)), ("capability layout", Sync(InspectionChecks.CapabilityLayout)), ("catalogue", Sync(InspectionChecks.Catalogue)),
+    ("identifiers", Sync(InspectionChecks.Identifiers)), ("capability layout", Sync(InspectionChecks.CapabilityLayout)), ("catalogue", Sync(InspectionChecks.Catalogue)), ("catalogue and registry", Sync(CatalogueAndRegistry)),
     ("discovery", InspectionChecks.DiscoveryAsync), ("identical devices", InspectionChecks.IdenticalDevicesAsync), ("supported device", InspectionChecks.SupportedAsync), ("control layout", InspectionChecks.LayoutAsync), ("headset on a cable", InspectionChecks.CabledAsync), ("unreadable layout", InspectionChecks.UnreadableLayoutAsync),
     ("Core device list", InspectionChecks.CoreListAsync), ("unknown devices", InspectionChecks.UnknownAsync), ("missing data", InspectionChecks.MissingDataAsync), ("HID variants", InspectionChecks.HidVariantsAsync),
     ("Bluetooth", InspectionChecks.BluetoothAsync), ("failures", InspectionChecks.FailuresAsync), ("disconnect", InspectionChecks.DisconnectAsync),
@@ -48,6 +48,11 @@ if (args is ["--write-examples", var target])
     ("safety: native surface", Sync(SafetyChecks.NativeSurface)), ("safety: operations", SafetyChecks.OperationsAsync),
     ("export: schema", ExportChecks.SchemaAsync), ("export: same content", ExportChecks.SameContentAsync), ("export: Markdown", ExportChecks.MarkdownAsync), ("export: save", ExportChecks.SaveAsync)
 ];
+// "Supported" is a promise that an adapter exists, and every adapter has to be known to the report.
+static void CatalogueAndRegistry() => Expect.Equal(
+    string.Join(' ', Luna.Devices.Moondrop.MoondropDevices.Registry(null).Adapters.Select(a => $"{a.Model.Id}/{a.Model.Name}").Order(StringComparer.Ordinal)),
+    string.Join(' ', KnownDevices.All.Where(d => d.Support == SupportStatus.Supported).Select(d => $"{d.Id}/{d.Model}").Order(StringComparer.Ordinal)), "supported models");
+
 int failed = 0;
 foreach (var (name, run) in checks)
 {

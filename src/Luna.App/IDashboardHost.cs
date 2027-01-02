@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Luna.Core;
+using Luna.Devices.Inspection;
 
 namespace Luna.App;
 
@@ -22,6 +23,8 @@ public interface IDashboardHost
     Task ConfigureDeviceAsync(string instanceId, string? name, bool? lowBattery);
     /// <summary>Devices that Luna does not support. Passive, and empty without an inspector.</summary>
     Task<IReadOnlyList<UnknownDevice>> InspectAsync();
+    /// <summary>Makes a report about one device on request. Null in the simulator.</summary>
+    IDiagnosticInspector? Diagnostics { get; }
     bool IsSimulator { get; }
     Scenario Scenario { get; }
     Preferences Settings { get; }
