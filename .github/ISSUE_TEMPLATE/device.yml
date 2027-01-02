@@ -1,12 +1,14 @@
 name: Device or firmware request
-description: Ask for support of another headset, revision or firmware version
+description: Ask for another MOONDROP device, or tell us how a firmware or receiver behaves
 title: "[Device] "
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
-        Luna can change settings only on a GM01 Pro with firmware 1.5.3. Any other device or firmware needs verified commands first, so a request does not guarantee support.
+        Luna can change settings only on a GM01 Pro with firmware 1.5.3. Any other device or firmware needs verified commands first, so a request does not guarantee support or a date.
+
+        The [device list](https://lunaeq.app/devices/) shows what has been studied. [Helping as an owner](https://github.com/capitalisming/Luna/blob/main/docs/COMMUNITY_TESTING.md) explains what is useful. You can write in English, Russian or Chinese.
 
         **Please do not send unknown commands to your headset to collect data for this form.** See the [hardware rules](https://github.com/capitalisming/Luna/blob/main/docs/HARDWARE_SAFETY.md).
 
@@ -32,13 +34,11 @@ body:
     attributes:
       label: VID:PID
       description: >-
+        Optional, it helps to tell revisions apart.
         In Device Manager, open the device's Properties, then Details, then Hardware Ids.
         Copy only the four characters after VID_ and the four after PID_.
         Do not copy the "Device instance path", which can contain a serial number.
-        Write "none" if there is no USB connection.
       placeholder: 35D8:0133
-    validations:
-      required: true
   - type: dropdown
     id: connection
     attributes:
@@ -52,11 +52,23 @@ body:
         - Other
     validations:
       required: true
+  - type: input
+    id: version
+    attributes:
+      label: Luna version
+      description: Leave empty if you have not tried Luna.
+      placeholder: 0.3.0
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win+R and run `winver`.
+      placeholder: Windows 11, build 26300
   - type: textarea
     id: tried
     attributes:
       label: What did you try, and what happened?
-      description: Include the Luna version and what it showed for the device, or say that you have not tried Luna.
+      description: Say what Luna showed for the device, or say that you have not tried Luna.
     validations:
       required: true
   - type: textarea
@@ -64,6 +76,23 @@ body:
     attributes:
       label: What should Luna support?
       description: For example battery level, equalizer or microphone noise reduction.
+  - type: dropdown
+    id: report
+    attributes:
+      label: Do you have a Device Inspector report?
+      description: Device Inspector comes with Luna 0.4.0. There is a separate form for reports.
+      options:
+        - "No"
+        - Yes, I will post it in the report form
+  - type: dropdown
+    id: testing
+    attributes:
+      label: Could you help with a later check on your device?
+      description: We agree on every step with you first. You can stop at any time.
+      options:
+        - "No"
+        - Yes, reading settings only
+        - Yes, including changes that are agreed beforehand
   - type: textarea
     id: sources
     attributes:
